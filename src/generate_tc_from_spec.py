@@ -65,6 +65,8 @@ from src.traceability import (
     compute_coverage_report, is_generation_complete,
 )
 from src.llm_condition_planner import plan_conditions_with_llm
+# src.generate_tc가 쓰는 것과 같은 모듈 객체(top-level 이름 tc_core)에서 가져와야 기록이 공유됨
+from tc_core import reset_raw_llm_log, get_raw_llm_log
 
 load_dotenv()
 
@@ -93,6 +95,7 @@ def build_pseudo_issue(spec: str, key: str) -> dict:
 def process_spec(groq_client: Groq, spec: str, key: str, context: str = "") -> dict:
     """기획서 한 건을 처리해 generate_tc.py의 결과 아이템과 동일한 형태로 반환한다."""
     issue = build_pseudo_issue(spec, key)
+    reset_raw_llm_log()
     print(f"  제목: {issue['summary']}")
     print("  요구사항 추론 중...")
     augmented_spec = augment_ticket_spec(groq_client, issue, context)
@@ -130,6 +133,7 @@ def process_spec(groq_client: Groq, spec: str, key: str, context: str = "") -> d
         "requirements": requirements,
         "conditions": conditions,
         "coverage_report": coverage_report,
+        "raw_llm": get_raw_llm_log(),
     }
 
 

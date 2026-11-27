@@ -129,8 +129,21 @@ _TEXT_FIXES = [
     (re.compile(r"\s*不存在"), " 존재하지 않음"),
     (re.compile(r"나타남"), "노출됨"),
 ]
-# 화이트리스트 방식: 한글/영숫자/기본 문장부호/원화기호 외의 문자는 전부 제거 (한자·가나뿐 아니라 아랍·키릴 등 임의 외래문자 오염 방지)
-_FOREIGN_SCRIPT_PATTERN = re.compile(r"[^\x20-\x7E가-힣ㄱ-ㅎㅏ-ㅣ₩\t\n\r]+")
+# 금지 목록 방식: 한국어 TC에 나올 수 없는 문자 체계만 제거한다.
+# (11-27 변경) 이전 화이트리스트(한글/ASCII/₩ 외 전부 삭제)는 ÷ · ℃ ± → ㎍ 이모지와
+# 유니코드 마이너스(U+2212)까지 지워서 "−5℃ 이하"가 "5 이하"로 부호가 뒤집혔다.
+# → docs/changes/2026-11-27_sanitizer_keep_symbols.md
+_FOREIGN_SCRIPT_PATTERN = re.compile(
+    "["
+    "㐀-䶿一-鿿豈-﫿"  # 한자 (CJK 통합·확장A·호환)
+    "぀-ヿㇰ-ㇿ"              # 히라가나·가타카나
+    "Ѐ-ӿ"                           # 키릴
+    "֐-׿؀-ۿ"              # 히브리·아랍
+    "ऀ-ॿ฀-๿"              # 데바나가리·태국
+    "]+"
+)
+# 유니코드 마이너스류는 지우지 않고 ASCII 하이픈으로 바꿔 부호를 보존한다 (엑셀·시트에서 숫자로 읽히게)
+_UNICODE_MINUS = re.compile(r"[−‒–﹣－](?=\d)")
 _TC_ID_PATTERN = re.compile(r"^TC_(?:[A-Z]+_)?(\d+)$")
 
 # 한글에 공백 없이 붙은 영단어(예: "사진을registered") — AI가 문장을 끝맺지 못하고 영어로 누락한 패턴
@@ -167,12 +180,25 @@ def _normalize_step_ending(line):
     return line[: m.start(1)] + _DECLARATIVE_ENDING_MAP[m.group(1)]
 
 
+# ── 정제 전 LLM 원본 기록 (정제가 의미를 바꿨는지 사후 대조용) ──────────
+_RAW_LLM_LOG = []
+
+
+def reset_raw_llm_log():
+    _RAW_LLM_LOG.clear()
+
+
+def get_raw_llm_log():
+    return list(_RAW_LLM_LOG)
+
+
 def _sanitize_text(value):
     """문자열에 섞인 외래 문자·오타·금지 표현을 교정하고, "~한다"체를 "~함"체로 통일합니다."""
     if not isinstance(value, str):
         return value
     for pattern, replacement in _TEXT_FIXES:
         value = pattern.sub(replacement, value)
+    value = _UNICODE_MINUS.sub("-", value)
     if _FOREIGN_SCRIPT_PATTERN.search(value):
         value = _FOREIGN_SCRIPT_PATTERN.sub("", value)
         value = re.sub(r"[ \t]{2,}", " ", value).strip()
@@ -240,7 +266,9 @@ def augment_ticket_spec(groq_client: Groq, issue: dict, context: str = "") -> st
         print("  [오류] augment_ticket_spec Rate Limit 재시도 소진 — 원본 설명 그대로 사용")
         return _sanitize_text(issue.get("description", ""))
 
-    return _sanitize_text(response.choices[0].message.content.strip())
+    raw = response.choices[0].message.content.strip()
+    _RAW_LLM_LOG.append({"stage": "augment", "raw": raw})
+    return _sanitize_text(raw)
 
 
 # ── Groq: TC 생성 (단일 유형) ────────────────────────────────────────
@@ -676,6 +704,7 @@ def generate_test_cases(groq_client: Groq, issue: dict, augmented_spec: str, con
             print(f"    [일일 한도 초과] {e}")
             print(f"    지금까지 생성된 {len(all_tcs)}개 TC로 저장합니다.")
             break
+        _RAW_LLM_LOG.append({"stage": f"tc:{test_type}", "raw": json.loads(json.dumps(batch, ensure_ascii=False))})
         batch = [sanitize_tc(tc, test_type, idx + i) for i, tc in enumerate(batch)]
         print(f"    [{test_type}] {len(batch)}개 완료")
         all_tcs.extend(batch)
