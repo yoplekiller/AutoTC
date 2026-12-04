@@ -19,7 +19,7 @@
 [시트 구조 - '티켓 입력' 탭]
   A열: 티켓 URL/이슈 키(예: MKQA-1, Jira URL) 또는 기획서 Confluence 페이지 URL
        (.../wiki/spaces/.../pages/숫자ID/... 형태면 자동으로 기획서 기반 파이프라인으로 처리됨,
-        Jira 티켓 없이도 항상 "에픽" 기준 최소 TC 수량 적용)
+        Jira 티켓 없이 기획서에서 검증 가능한 조건을 기준으로 TC 플랜 수립)
   B열: 기획서 제목(선택) — A열이 기획서 URL일 때만 의미 있음. 값을 넣으면 Confluence에서
        자동 추출한 제목(본문 첫 줄) 대신 이 제목을 그대로 사용(결과 시트 탭 이름/헤더에 표시됨).
        비워두면 기존처럼 자동 추출. Jira 티켓 행에서는 무시됨.
@@ -153,9 +153,8 @@ def slugify_spec_key(text: str) -> str:
 
 def build_pseudo_issue_from_spec(spec: str, key: str, url: str) -> dict:
     """기획서 원문을 이 파일의 augment_ticket_spec/generate_test_cases가 기대하는
-    issue 딕셔너리 형태로 감싼다. issue_type을 "에픽"으로 고정하는 이유: 기획서는
-    티켓 하나보다 범위가 넓은 문서이므로 analyze_spec_for_plan()의 유형별 최소 TC
-    기준 중 가장 넓은 Epic 기준을 적용받도록 한다.
+    issue 딕셔너리 형태로 감싼다. 기획서의 범위를 플랜에 전달하기 위해
+    issue_type을 "에픽"으로 설정한다.
     """
     first_line = next((line.strip("# ").strip() for line in spec.splitlines() if line.strip()), "")
     return {

@@ -3,12 +3,12 @@
 
 generate_tc.py는 Jira 티켓 1건을 입력받아 TC를 만들지만, 기획서는 아직 티켓으로
 쪼개지기 전이라 Jira 키가 없는 경우가 많다. 이 스크립트는 기획서 원문을 직접 입력받아
-generate_tc.py의 파이프라인(요구사항 추론 → 유형별 TC 플랜 → TC 생성 → 필터/중복제거 →
+generate_tc.py의 파이프라인(요구사항 추론 → 유형별 TC 플랜 → TC 생성 → 필터/중복 표시 →
 엑셀 저장)을 그대로 재사용한다. Jira 티켓 조회 없이도 동작하므로 티켓화 전 단계에서
 바로 TC 초안을 뽑아볼 수 있다.
 
-기획서는 전체 범위를 다루는 문서로 보고, 항상 "에픽" 수준의 최소 TC 기준
-(기능 8개 이상, 예외처리 7개 이상 등, generate_tc.py의 analyze_spec_for_plan 참고)을 적용한다.
+기획서는 "에픽" 유형으로 전달하며, 플랜은 요구사항의 검증 가능한 조건을 기준으로
+유형별 TC 수를 제안한다.
 
 사용법:
   python src/generate_tc_from_spec.py --spec-file spec.md
@@ -77,9 +77,7 @@ def slugify(text: str) -> str:
 def build_pseudo_issue(spec: str, key: str) -> dict:
     """기획서 원문을 generate_tc.py의 파이프라인이 기대하는 issue 딕셔너리 형태로 감싼다.
 
-    issue_type을 "에픽"으로 고정하는 이유: 기획서는 티켓 하나보다 범위가 넓은 문서이므로,
-    analyze_spec_for_plan()의 유형별 최소 TC 기준 중 가장 넓은 Epic 기준(기능 8개 이상 등)을
-    적용받도록 한다.
+    기획서의 범위를 플랜에 전달하기 위해 issue_type을 "에픽"으로 설정한다.
     """
     first_line = next((line.strip("# ").strip() for line in spec.splitlines() if line.strip()), "")
     return {
