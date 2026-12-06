@@ -583,10 +583,10 @@ def main():
 
     if not args.input and not args.template:
         print("사용법:")
-        print("  python src/generate_tc_from_url.py MKQA-1")
-        print("  python src/generate_tc_from_url.py MKQA-1 --context kream")
-        print("  python src/generate_tc_from_url.py tickets.xlsx --context kurly")
-        print("  python src/generate_tc_from_url.py --template")
+        print("  python src/generate_tc.py MKQA-1")
+        print("  python src/generate_tc.py MKQA-1 --context kream")
+        print("  python src/generate_tc.py tickets.xlsx --context kurly")
+        print("  python src/generate_tc.py --template")
         sys.exit(1)
 
     # 컨텍스트 로드

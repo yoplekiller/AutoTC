@@ -33,8 +33,8 @@
 |---|---|
 | 10 | CI에 `pytest` 워크플로 추가 (LLM 호출 없음, 시크릿 불필요) |
 | 11 | 완료 (`codex/portfolio-readme`): B7의 README·독스트링 문구 수정 및 README 구조 섹션 갱신 |
-| 12 | `.env.example`에 누락 변수 이름 추가 (`CONFLUENCE_SPACE_KEY`, `SLACK_BOT_TOKEN`, `SLACK_SIGNING_SECRET`, `GOOGLE_SHEET_ID`, `PLAYWRIGHT_REPORT_URL`, `PORT`) |
-| 13 | B6: `generate_tc.py` 사용법 안내 파일명 수정 |
+| 12 | 완료 (`codex/env-example`). `.env.example`에 누락 변수 이름 6개 추가 |
+| 13 | 완료 (`codex/fix-cli-usage`). B6의 CLI 사용법 안내 파일명 수정 |
 | 14 | B4: Slack `/tc`를 CLI와 같은 파이프라인(dedupe·추적성·JSON)으로 맞추고 `SPREADSHEET_ID`로 통일 — Slack 기능을 계속 쓸지 사용자 확인 후 |
 | 15 | B5: `app.py`가 Bolt 로딩 실패를 로그로 남기게 수정 |
 | 16 | `sanitize_tc` Quality Gate 강등 규칙 단위 테스트 추가 (현재 main에 없음) |

@@ -63,7 +63,7 @@
 | B3 | `_fix_dangling_latin`이 문장 끝을 보정하면서 `"이 정상적으로 처리됨"`을 붙임 — Quality Gate가 추상 표현으로 보는 바로 그 문구 | `tc_core.py` 151행 | 관찰 불가능한 기대결과를 코드가 만들어 냄 (이 TC가 PASS면 강등되긴 함) | 미착수 |
 | B4 | Slack `/tc` 경로는 dedupe·추적성·JSON 저장이 빠져 있고, 시트 ID를 `SPREADSHEET_ID`가 아닌 `GOOGLE_SHEET_ID`에서 읽음 | `slack_app.py` | CLI·시트 경로와 결과가 다름 | 미착수 |
 | B5 | Slack Bolt 로딩 실패를 `except Exception: pass`로 삼킴 | `app.py` 31~44행 | 토큰·import 문제 시 `/tc` 등이 조용히 404 | 미착수 |
-| B6 | 사용법 안내 문구가 존재하지 않는 `generate_tc_from_url.py`를 안내 | `generate_tc.py` main | 인자 없이 실행 시 잘못된 안내 | 미착수 |
+| B6 | 사용법 안내 문구가 존재하지 않는 `generate_tc_from_url.py`를 안내 | `generate_tc.py` main | 인자 없이 실행 시 잘못된 안내 | `codex/fix-cli-usage`에서 수정 및 회귀 테스트 추가 |
 | B7 | 에픽에 고정 최소 TC 수량을 적용한다는 안내가 실제 플랜 프롬프트와 다름 | `generate_tc_from_spec.py`·`watch_sheet.py` 독스트링, README "동적 TC 플랜" | 문서와 동작 불일치 | `codex/portfolio-readme`에서 문구 수정 |
 
 ## 4. 기술 부채
@@ -74,7 +74,6 @@
 - **`watch_sheet.py` 1,109줄**: 시트 I/O, Notion/Confluence fetch, QA Review 게이트, 생성이 한 파일에 있음.
 - **유형별 분리 생성 구조**: 유형마다 따로 호출하니 쉬운 케이스가 유형 간 중복되고 핵심 정책이 빠짐(측정 패턴 4). 프롬프트로 막으려 했지만 측정상 해결 안 됨.
 - **`requirements.txt` 버전 고정 없음.**
-- **`.env.example` 누락 변수**: `CONFLUENCE_SPACE_KEY`, `SLACK_BOT_TOKEN`, `SLACK_SIGNING_SECRET`, `GOOGLE_SHEET_ID`, `PLAYWRIGHT_REPORT_URL`, `PORT`.
 - **측정 데이터가 레포 밖**: `reports/`는 gitignore, `specs/`는 미커밋. 다른 PC·다른 클론에서는 재측정 비교가 불가능(공개 여부는 사용자 결정 대기).
 - **채점이 수작업 + Claude 판정**: 판정 기준 자동화·사람 검증이 없다.
 
@@ -82,6 +81,8 @@
 
 | 날짜 | 내용 | 위치 |
 |---|---|---|
+| 2026-12-05 | Jira CLI의 인자 없는 실행 시 사용법 안내 파일명 수정 (B6) | `codex/fix-cli-usage` |
+| 2026-12-05 | `.env.example`에 누락된 선택 환경변수 이름 6개 추가 (P2 #12) | `codex/env-example` |
 | 2026-12-05 | README 기준선 해석·TC 플랜·추적성 설명과 진입점 독스트링 정리 (B7) | `codex/portfolio-readme` |
 | 2026-12-05 | AI 인수인계 문서 6개 추가 (AGENTS/CLAUDE/ARCHITECTURE/DEVELOPMENT_STATUS/TODO/TEST_GUIDE). 코드 변경 없음 | main 작업트리, 미커밋 |
 | 2026-12-02 | README를 측정 결과 중심으로 재작성, 근거 없는 시간 단축 수치 삭제, `docs/eval/tc-quality-baseline.md` 추가 | main `6ef4ceb` |
