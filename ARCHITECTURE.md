@@ -157,7 +157,10 @@ main의 `_FOREIGN_SCRIPT_PATTERN`은 **허용 목록 방식**(ASCII 출력 문�
 
 | 이름 | 쓰는 곳 | `.env.example`에 있음 |
 |---|---|---|
-| `GROQ_API_KEY` | 모든 LLM 호출 | O |
+| `LLM_PROVIDER` | LLM 제공자 선택 `groq`(기본)/`gemini` (`src/llm.py`) | X |
+| `GROQ_API_KEY` | LLM 호출 (`LLM_PROVIDER=groq`) | groq일 때 O |
+| `GEMINI_API_KEY` | LLM 호출 (`LLM_PROVIDER=gemini`) | gemini일 때 O |
+| `GEMINI_MODEL` | Gemini 모델명, 기본 `gemini-3.8-flash` | X |
 | `JIRA_URL`, `JIRA_EMAIL`, `JIRA_API_TOKEN` | Jira, Confluence(같은 계정·`{JIRA_URL}/wiki`) | O |
 | `JIRA_PROJECT_KEY` | 티켓 생성·주간보고 (기본 `MKQA`) | O |
 | `SPREADSHEET_ID` | watch_sheet, generate_tc_from_spec `--sheet` | O |

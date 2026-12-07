@@ -21,6 +21,7 @@ sys.stdout = io.TextIOWrapper(sys.stdout.buffer, encoding="utf-8", errors="repla
 
 import requests
 from groq import Groq
+from llm import get_llm_client
 from dotenv import load_dotenv
 from utils import rate_limit_wait_seconds
 
@@ -167,7 +168,7 @@ def analyze_with_groq(groq_client: Groq, result: dict) -> dict:
         except Exception as e:
             e_str = str(e).lower()
             if "per day" in e_str or "tpd" in e_str or "tokens_per_day" in e_str:
-                raise DailyTokenLimitError("Groq 일일 토큰 한도 초과 — 내일 다시 시도하세요") from e
+                raise DailyTokenLimitError("LLM 일일 한도 초과 — 내일 다시 시도하세요") from e
             if "rate_limit" in e_str or "429" in str(e):
                 wait = rate_limit_wait_seconds(e, attempt)
                 print(f"  [Rate Limit] {wait}초 대기 후 재시도...")
@@ -272,7 +273,7 @@ def main():
     result = parse_report(args.report_path)
     print(f"[결과] 통과 {result['passed']} / 실패 {result['failed']} / 건너뜀 {result['skipped']}")
 
-    groq_client = Groq(api_key=os.getenv("GROQ_API_KEY"))
+    groq_client = get_llm_client()
     try:
         analysis = analyze_with_groq(groq_client, result)
     except DailyTokenLimitError as e:

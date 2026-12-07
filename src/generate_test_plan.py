@@ -18,6 +18,7 @@ from datetime import datetime
 import requests
 from jira import JIRA
 from groq import Groq
+from llm import get_llm_client
 from dotenv import load_dotenv
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from utils import sanitize
@@ -247,7 +248,7 @@ def main():
     parser.add_argument("--dry-run", action="store_true", help="Confluence에 올리지 않고 내용만 출력")
     args = parser.parse_args()
 
-    groq_client = Groq(api_key=GROQ_API_KEY)
+    groq_client = get_llm_client()
 
     print(f"\n=== 테스트 계획서 자동 생성 ===")
     print(f"대상 티켓: {', '.join(args.tickets)}")

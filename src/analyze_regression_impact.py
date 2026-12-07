@@ -24,6 +24,7 @@ from datetime import datetime
 sys.stdout = io.TextIOWrapper(sys.stdout.buffer, encoding="utf-8", errors="replace")
 
 from groq import Groq
+from llm import get_llm_client
 from dotenv import load_dotenv
 
 load_dotenv()
@@ -142,7 +143,7 @@ def analyze_impact(groq_client: Groq, diff: str, changed_files: list, tc_pool: l
         except Exception as e:
             e_str = str(e).lower()
             if "per day" in e_str or "tpd" in e_str or "tokens_per_day" in e_str:
-                raise DailyTokenLimitError("Groq 일일 토큰 한도 초과 — 내일 다시 시도하세요") from e
+                raise DailyTokenLimitError("LLM 일일 한도 초과 — 내일 다시 시도하세요") from e
             if "rate_limit" in e_str or "429" in str(e):
                 import time
                 wait = rate_limit_wait_seconds(e, attempt)
@@ -190,7 +191,7 @@ def main():
         return
 
     print(f"\nAI 영향 분석 중...")
-    groq_client = Groq(api_key=GROQ_API_KEY)
+    groq_client = get_llm_client()
     try:
         result = analyze_impact(groq_client, diff, changed_files, tc_pool)
     except DailyTokenLimitError as e:

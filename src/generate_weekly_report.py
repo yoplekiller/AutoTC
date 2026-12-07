@@ -23,6 +23,7 @@ sys.stdout = io.TextIOWrapper(sys.stdout.buffer, encoding="utf-8", errors="repla
 import requests
 from jira import JIRA
 from groq import Groq
+from llm import get_llm_client
 from dotenv import load_dotenv
 
 load_dotenv()
@@ -161,7 +162,7 @@ def summarize_week(groq_client: Groq, issues: dict, ci_summaries: list, days: in
         except Exception as e:
             e_str = str(e).lower()
             if "per day" in e_str or "tpd" in e_str or "tokens_per_day" in e_str:
-                raise DailyTokenLimitError("Groq 일일 토큰 한도 초과") from e
+                raise DailyTokenLimitError("LLM 일일 한도 초과") from e
             if "rate_limit" in e_str or "429" in str(e):
                 import time
                 wait = rate_limit_wait_seconds(e, attempt)
@@ -325,12 +326,12 @@ def main():
         print(f"  총 {summary['total']}회 (성공 {summary['success']} / 실패 {summary['failure']})")
 
     print(f"\nAI 요약 작성 중...")
-    groq_client = Groq(api_key=GROQ_API_KEY)
+    groq_client = get_llm_client()
     try:
         summary_text = summarize_week(groq_client, issues, ci_summaries, args.days)
     except DailyTokenLimitError as e:
         print(f"  [일일 한도 초과] {e} — AI 요약 없이 통계만으로 리포트를 생성합니다.")
-        summary_text = "(AI 요약 생성 실패 — Groq 일일 토큰 한도 초과. 아래 통계와 티켓 목록을 참고하세요.)"
+        summary_text = "(AI 요약 생성 실패 — LLM 일일 한도 초과. 아래 통계와 티켓 목록을 참고하세요.)"
     print(f"\n[요약]\n{summary_text}")
 
     if args.dry_run:

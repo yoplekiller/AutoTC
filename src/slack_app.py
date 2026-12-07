@@ -35,6 +35,7 @@ except ImportError:
 
 from jira import JIRA   
 from groq import Groq
+from llm import get_llm_client
 
 load_dotenv()
 
@@ -151,7 +152,7 @@ def execute_lazy_tc_generation(command, respond, client):
             server=JIRA_URL,
             basic_auth=(os.getenv("JIRA_EMAIL"), os.getenv("JIRA_API_TOKEN")),
         )
-        groq_client = Groq(api_key=os.getenv("GROQ_API_KEY"))
+        groq_client = get_llm_client()
         
         # 1. 이슈 추출 및 조회
         issue_key = extract_issue_key(input_target)
@@ -294,7 +295,7 @@ def execute_lazy_review_analysis(command, respond, client):
             server=JIRA_URL,
             basic_auth=(os.getenv("JIRA_EMAIL"), os.getenv("JIRA_API_TOKEN")),
         )
-        groq_client = Groq(api_key=os.getenv("GROQ_API_KEY"))
+        groq_client = get_llm_client()
         
         # 1. 이슈 추출 및 조회
         issue_key = extract_issue_key(input_target)

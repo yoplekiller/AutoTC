@@ -21,12 +21,13 @@ from datetime import datetime
 
 import requests
 from groq import Groq
+from llm import get_llm_client
 from dotenv import load_dotenv
 
 sys.stdout = io.TextIOWrapper(sys.stdout.buffer, encoding="utf-8", errors="replace")
 load_dotenv()
 
-groq_client = Groq(api_key=os.getenv("GROQ_API_KEY"))
+groq_client = get_llm_client()
 CONTEXTS_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "contexts")
 
 # URL에서 텍스트 내용을 가져오는 함수

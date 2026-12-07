@@ -32,6 +32,7 @@ import argparse
 from datetime import datetime
 
 from groq import Groq
+from llm import get_llm_client
 from dotenv import load_dotenv
 
 load_dotenv()
@@ -102,7 +103,7 @@ def draft_bug_report(groq_client: Groq, failed_test: dict) -> dict:
         except Exception as e:
             e_str = str(e).lower()
             if "per day" in e_str or "tpd" in e_str or "tokens_per_day" in e_str:
-                raise DailyTokenLimitError("Groq 일일 토큰 한도 초과 — 내일 다시 시도하세요") from e
+                raise DailyTokenLimitError("LLM 일일 한도 초과 — 내일 다시 시도하세요") from e
             if "rate_limit" in e_str or "429" in str(e):
                 wait = rate_limit_wait_seconds(e, attempt)
                 print(f"    [Rate Limit] {wait}초 대기 후 재시도...")
@@ -221,7 +222,7 @@ def main():
             print(f"  - [{t['project']}] {t['title']} (재시도 {t.get('retry_count', 1)}회): {t['error']}")
         return
 
-    groq_client = Groq(api_key=GROQ_API_KEY)
+    groq_client = get_llm_client()
     drafts = []
     for t in failed_tests:
         print(f"\n초안 작성 중: [{t['project']}] {t['title']}")

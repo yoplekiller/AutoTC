@@ -28,6 +28,7 @@ if sys.stdout.encoding is None or sys.stdout.encoding.lower() != "utf-8":
 
 import requests
 from groq import Groq
+from llm import get_llm_client
 from dotenv import load_dotenv
 
 load_dotenv()
@@ -338,7 +339,7 @@ def main():
     parser.add_argument("--dry-run", action="store_true", help="Confluence에 올리지 않고 내용만 출력")
     args = parser.parse_args()
 
-    groq_client = Groq(api_key=GROQ_API_KEY)
+    groq_client = get_llm_client()
     today = datetime.now().strftime("%Y-%m-%d")
 
     print(f"\n=== 회의록 자동 생성 ===")

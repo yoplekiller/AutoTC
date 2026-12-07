@@ -1,5 +1,6 @@
 flask
 groq
+openai  # LLM_PROVIDER=gemini (Gemini OpenAI 호환 엔드포인트)
 jira
 requests
 python-dotenv

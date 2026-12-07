@@ -57,9 +57,9 @@ def reply(response_url: str, text: str, is_error: bool = False):
 def run_testplan(ticket_keys: list, title: str, response_url: str):
     try:
         from src.generate_test_plan import fetch_issues, generate_plan_content, build_confluence_content, create_confluence_page
-        from groq import Groq
+        from llm import get_llm_client
 
-        groq_client = Groq(api_key=os.getenv("GROQ_API_KEY"))
+        groq_client = get_llm_client()
 
         issues = fetch_issues(ticket_keys)
         if not issues:
@@ -121,9 +121,9 @@ def slack_testplan():
 def run_ticket(description: str, issue_type: str, response_url: str):
     try:
         from src.create_ticket import generate_ticket_content, create_jira_ticket
-        from groq import Groq
+        from llm import get_llm_client
 
-        groq_client = Groq(api_key=os.getenv("GROQ_API_KEY"))
+        groq_client = get_llm_client()
         ticket_data = generate_ticket_content(groq_client, description, issue_type or None)
         result = create_jira_ticket(ticket_data, os.getenv("JIRA_PROJECT_KEY", "MKQA"))
 
@@ -177,9 +177,9 @@ def slack_ticket():
 def run_minutes(agenda: str, ticket_keys: list, response_url: str):
     try:
         from src.generate_minutes import fetch_issues, generate_minutes_content, build_confluence_content, create_confluence_page
-        from groq import Groq
+        from llm import get_llm_client
 
-        groq_client = Groq(api_key=os.getenv("GROQ_API_KEY"))
+        groq_client = get_llm_client()
         issues = fetch_issues(ticket_keys) if ticket_keys else []
         plan = generate_minutes_content(groq_client, agenda, issues)
         today = __import__("datetime").datetime.now().strftime("%Y-%m-%d")
@@ -239,9 +239,9 @@ def run_spec_to_tickets(source: str, response_url: str):
             create_epic,
             create_child_ticket,
         )
-        from groq import Groq
+        from llm import get_llm_client
 
-        groq_client = Groq(api_key=os.getenv("GROQ_API_KEY"))
+        groq_client = get_llm_client()
         project_key = os.getenv("JIRA_PROJECT_KEY", "MKQA")
 
         # source가 URL이면 그대로, 아니면 Confluence 페이지 제목(정확히 일치)으로 조회

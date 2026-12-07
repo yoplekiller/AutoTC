@@ -8,6 +8,7 @@ import os
 import argparse
 from dotenv import load_dotenv
 from groq import Groq
+from llm import get_llm_client
 from jira import JIRA
 
 sys.stdout = io.TextIOWrapper(sys.stdout.buffer, encoding="utf-8", errors="replace")
@@ -32,7 +33,7 @@ def fetch_issue(ticket_key: str) -> dict:
 
 
 def generate_spec(issue: dict) -> str:
-    client = Groq(api_key=os.getenv("GROQ_API_KEY"))
+    client = get_llm_client()
 
     prompt = f"""다음 Jira 티켓을 기반으로 마켓컬리 서비스의 기능 기획서를 작성하세요.
 QA 엔지니어가 TC를 30개 이상 뽑을 수 있도록 매우 구체적으로 작성하세요.

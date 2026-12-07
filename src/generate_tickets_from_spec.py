@@ -32,6 +32,7 @@ if sys.stdout.encoding is None or sys.stdout.encoding.lower() != "utf-8":
 import requests
 from dotenv import load_dotenv
 from groq import Groq
+from llm import get_llm_client
 
 from utils import sanitize
 from src.create_ticket import build_description, jira_client
@@ -211,7 +212,7 @@ def main():
     args = parser.parse_args()
 
     project_key = args.project or JIRA_PROJECT_KEY
-    groq = Groq(api_key=GROQ_API_KEY)
+    groq = get_llm_client()
 
     print("\n=== 기획서 기반 티켓 생성 ===")
     if args.spec_file:

@@ -35,6 +35,7 @@ from openpyxl.styles import Font, PatternFill, Alignment
 from openpyxl.worksheet.datavalidation import DataValidation
 from jira import JIRA
 from groq import Groq
+from llm import get_llm_client
 from dotenv import load_dotenv
 from tc_core import (
     DailyTokenLimitError,
@@ -681,7 +682,7 @@ def main():
         server=os.getenv("JIRA_URL"),
         basic_auth=(os.getenv("JIRA_EMAIL"), os.getenv("JIRA_API_TOKEN")),
     )
-    groq_client = Groq(api_key=os.getenv("GROQ_API_KEY"))
+    groq_client = get_llm_client()
 
     # TC 생성
     results = process_keys(jira, groq_client, issue_keys, context)

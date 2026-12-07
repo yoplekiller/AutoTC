@@ -43,6 +43,7 @@ from datetime import datetime
 
 from dotenv import load_dotenv
 from groq import Groq
+from llm import get_llm_client
 
 from src.generate_tc import (
     DailyTokenLimitError,
@@ -177,7 +178,7 @@ def main():
     key = args.key or slugify(label_source)
     print(f"결과 식별 키: {key}")
 
-    groq_client = Groq(api_key=os.getenv("GROQ_API_KEY"))
+    groq_client = get_llm_client()
 
     try:
         result = process_spec(groq_client, spec, key, context)

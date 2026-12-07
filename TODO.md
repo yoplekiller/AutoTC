@@ -38,7 +38,8 @@
 | 14 | B4: Slack `/tc`를 CLI와 같은 파이프라인(dedupe·추적성·JSON)으로 맞추고 `SPREADSHEET_ID`로 통일 — Slack 기능을 계속 쓸지 사용자 확인 후 |
 | 15 | B5: `app.py`가 Bolt 로딩 실패를 로그로 남기게 수정 |
 | 16 | `sanitize_tc` Quality Gate 강등 규칙 단위 테스트 추가 (현재 main에 없음) |
-| 17 | Groq 호출/재시도/`DailyTokenLimitError`를 공통 모듈로 모으고 모델명을 상수 하나로 |
+| 17 | 일부 진행 (`feat/gemini-llm`): 클라이언트 생성은 `src/llm.py` 하나로 모음. 재시도/`DailyTokenLimitError`·호출부 모델명 상수화는 남음 |
+| 18 | ✅ 2026-12-08 Gemini 재측정 완료(사용 18→54%, 삭제 49→28%, 경계값 49→77%, 공백 10→62%, Claude 채점·1회) — `docs/changes/2026-12-07_gemini-llm-provider.md`. 남은 것: 사용자가 기획서 1개 직접 채점해 판정 검증, 결과 JSON에 모델명 기록 |
 
 ## P3 — 결정 대기 / 나중에
 

@@ -281,7 +281,8 @@ python src/watch_sheet.py
 
 | Secret | 설명 |
 |--------|------|
-| `GROQ_API_KEY` | Groq API 키 |
+| `GROQ_API_KEY` | Groq API 키 (기본 제공자) |
+| `LLM_PROVIDER` / `GEMINI_API_KEY` / `GEMINI_MODEL` | (선택) `LLM_PROVIDER=gemini`로 Gemini 사용 |
 | `JIRA_URL` | Jira 도메인 |
 | `JIRA_EMAIL` | Jira 계정 이메일 |
 | `JIRA_API_TOKEN` | Jira API 토큰 |

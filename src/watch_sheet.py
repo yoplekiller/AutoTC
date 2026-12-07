@@ -59,6 +59,7 @@ if sys.stdout.encoding is None or sys.stdout.encoding.lower() != "utf-8":
 import requests
 from jira import JIRA
 from groq import Groq
+from llm import get_llm_client
 from dotenv import load_dotenv
 from utils import rate_limit_wait_seconds
 from tc_core import (
@@ -333,7 +334,7 @@ def auto_generate_spec(groq_client: Groq, issue: dict) -> str:
         except Exception as e:
             e_str = str(e).lower()
             if "per day" in e_str or "tpd" in e_str or "tokens_per_day" in e_str:
-                raise DailyTokenLimitError("Groq 일일 토큰 한도 초과") from e
+                raise DailyTokenLimitError("LLM 일일 한도 초과") from e
             if "rate_limit" in e_str or "429" in str(e):
                 wait = rate_limit_wait_seconds(e, attempt)
                 print(f"  [Rate Limit/분당] spec 생성 {wait}초 대기...")
@@ -645,7 +646,7 @@ def run_qa_analysis(groq_client: Groq, issue: dict, context: str = "") -> dict:
         except Exception as e:
             e_str = str(e).lower()
             if "per day" in e_str or "tpd" in e_str or "tokens_per_day" in e_str:
-                raise DailyTokenLimitError("Groq 일일 토큰 한도 초과") from e
+                raise DailyTokenLimitError("LLM 일일 한도 초과") from e
             if "rate_limit" in e_str or "429" in str(e):
                 wait = rate_limit_wait_seconds(e, attempt)
                 print(f"    [Rate Limit/분당] QA Analysis {wait}초 대기 후 재시도...")
@@ -811,7 +812,7 @@ def generate_and_save_tc(sh, ws_input, groq_client, issue: dict, context: str, r
     # 별도로 DailyTokenLimitError를 던질 수 있는데, 이 호출은 여태 감싸지 않고 있었다 —
     # 실제 GitHub Actions 실행(2026-08-10)에서 이걸로 크래시(uncaught exception, exit 1)가
     # 재현됨. 위와 동일하게 처리한다. (이전엔 문자열 매칭(`"per day" in str(e)`)으로 판별했는데,
-    # DailyTokenLimitError 자신의 메시지("Groq 일일 토큰 한도 초과")엔 그 영문 substring이 없어서
+    # DailyTokenLimitError 자신의 메시지("LLM 일일 한도 초과")엔 그 영문 substring이 없어서
     # 실제로는 안 걸리고 그대로 재발생(raise)하던 것도 같이 바로잡음 — 타입으로 직접 잡는다.
     try:
         tc_list = generate_test_cases(groq_client, issue, augmented_spec, context)
@@ -996,7 +997,7 @@ def main():
         server=os.getenv("JIRA_URL"),
         basic_auth=(os.getenv("JIRA_EMAIL"), os.getenv("JIRA_API_TOKEN")),
     )
-    groq_client = Groq(api_key=os.getenv("GROQ_API_KEY"))
+    groq_client = get_llm_client()
 
     processed = []
     needs_qa = []
