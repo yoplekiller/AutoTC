@@ -50,13 +50,12 @@ AutoTC/
 ├── docs/
 │   ├── changes/                 # 변경 기록 (왜/무엇/검증/남은 일)
 │   ├── eval/tc-quality-baseline.md  # 측정 기준선 공개용 요약
-│   ├── slack_integration.md
-│   └── 작업일지_*.md
+│   └── slack_integration.md
 ├── specs/demo/                  # [미커밋] 데모 기획서 10개 + _ANSWER_KEY.md(정답지) + Confluence 업로드 스크립트
 ├── reports/                     # [gitignore] 생성 결과 JSON/xlsx, demo_eval/(채점), demo_eval_logs/
 ├── .github/workflows/watch.yml
 ├── .env.example                 # 환경변수 이름 예시 (일부 누락, 아래 표 참고)
-├── sprint_mkqa.xlsx, tickets_batch.xlsx  # 입력 예시 엑셀
+├── tickets_batch.xlsx           # 입력 예시 엑셀 (티켓 키 목록)
 ├── README.md                    # 외부 공개용
 └── AGENTS.md / CLAUDE.md / ARCHITECTURE.md / DEVELOPMENT_STATUS.md / TODO.md / TEST_GUIDE.md
 ```
