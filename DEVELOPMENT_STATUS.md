@@ -81,6 +81,7 @@
 
 | 날짜 | 내용 | 위치 |
 |---|---|---|
+| 2026-12-08 | Gemini로 데모 기획서 10개 재측정(Claude 채점, 블라인드 아님): 사용 18%→54%, 삭제 49%→28%, 경계 49%→77%, 공백 10%→62%. README·`docs/eval/tc-quality-baseline.md`에 전후 표 추가 | `docs/readme-gemini-remeasure` |
 | 2026-12-07 | LLM 제공자 선택 `src/llm.py` 추가 — `LLM_PROVIDER=gemini`면 Gemini(OpenAI 호환 엔드포인트), 기본은 Groq 그대로. 14개 파일의 `Groq(api_key=...)` → `get_llm_client()`. **데모 기획서 재측정 안 함** | `feat/gemini-llm` (미커밋) |
 | 2026-12-05 | Jira CLI의 인자 없는 실행 시 사용법 안내 파일명 수정 (B6) | `codex/fix-cli-usage` |
 | 2026-12-05 | `.env.example`에 누락된 선택 환경변수 이름 6개 추가 (P2 #12) | `codex/env-example` |
