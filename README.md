@@ -120,15 +120,15 @@ AutoTC는 기획서와 Jira 티켓에서 매뉴얼 테스트 케이스(TC) 초�
 ```
 구글 시트 '티켓 입력' 탭에 Jira 티켓 키 입력
               ↓
-watch_sheet.py 폴링 (로컬 or GitHub Actions 10분 주기)
+watch_sheet.py 폴링 (로컬 or GitHub Actions 10분 주기 — 2026-12-09부터 꺼 둠, 수동 실행)
               ↓
 Jira REST API로 티켓 정보 조회
               ↓
-[1단계] Groq AI — 티켓 설명 보완 (요구사항 추론)
+[1단계] LLM — 티켓 설명 보완 (요구사항 추론)
               ↓
-[2단계] Groq AI — 스펙 복잡도 분석 → 유형별 TC 수 동적 결정
+[2단계] LLM — 스펙 복잡도 분석 → 유형별 TC 수 동적 결정
               ↓
-[3단계] Groq AI — 유형별 분리 TC 생성
+[3단계] LLM — 유형별 분리 TC 생성
          기능 / 예외처리 / 경계값 / 회귀 / 보안 / UI/UX / 상태전이
               ↓
 구글 시트에 티켓별 시트 자동 생성 (포맷 포함)
@@ -234,10 +234,10 @@ sys.stdout = io.TextIOWrapper(sys.stdout.buffer, encoding="utf-8", errors="repla
 
 | 항목 | 기술 |
 |------|------|
-| AI 모델 | Groq API (GPT-OSS 120B) |
+| AI 모델 | Gemini API (gemini-3.8-flash, 2026-12-09부터 기본) · Groq API (GPT-OSS 120B, `LLM_PROVIDER=groq`로 전환) |
 | 이슈 관리 | Jira REST API |
 | 결과 저장 | Google Sheets API (gspread) |
-| CI/CD | GitHub Actions (10분 스케줄) |
+| CI/CD | GitHub Actions (10분 스케줄, 2026-12-09부터 비활성 — 수동 실행) |
 | 언어 | Python 3.13 |
 
 ---
@@ -315,10 +315,13 @@ python src/watch_sheet.py
 
 레포 **Settings → Secrets**에 아래 값 설정 후 구글 시트 `티켓 입력` 탭 A열에 티켓 키 입력 → 10분 내 TC 자동 생성
 
+> 2026-12-09부터 워크플로(`TC Auto Generate`)를 **꺼 둔 상태**입니다. Actions 탭에서 "Enable workflow"로 다시 켜거나 "Run workflow"로 한 번만 실행합니다.
+> 워크플로는 `LLM_PROVIDER: gemini`로 Gemini를 씁니다(근거: [같은 날 블라인드 비교](docs/eval/2026-12-09_groq-vs-gemini-blind.md)).
+
 | Secret | 설명 |
 |--------|------|
-| `GROQ_API_KEY` | Groq API 키 (기본 제공자) |
-| `LLM_PROVIDER` / `GEMINI_API_KEY` / `GEMINI_MODEL` | (선택) `LLM_PROVIDER=gemini`로 Gemini 사용 |
+| `GEMINI_API_KEY` | Gemini API 키 (워크플로 기본 제공자) |
+| `GROQ_API_KEY` | Groq API 키 (`LLM_PROVIDER=groq`로 되돌릴 때) |
 | `JIRA_URL` | Jira 도메인 |
 | `JIRA_EMAIL` | Jira 계정 이메일 |
 | `JIRA_API_TOKEN` | Jira API 토큰 |
@@ -406,5 +409,5 @@ python src/generate_result_report.py MKQA-1 --title "결제 모듈 개선" --aut
 - AI가 서비스 내부 비즈니스 룰은 모름 → `contexts/` 파일에 직접 입력 필요
 - 생성된 TC는 초안 수준 — 측정 결과 그대로 사용 18%, 삭제 49% (위 [측정 결과](#측정-결과-기준선-2026-11) 참고)
 - 기획 공백은 거의 못 잡음(10%) → 기획 리뷰는 사람이 먼저 해야 함
-- Groq 무료 플랜 기준 하루 10만 토큰 한도 (티켓 3~4개/일)
+- Groq 무료 플랜은 하루 10만 토큰 한도 (티켓 3~4개/일). Gemini는 유료 단가 기준 기획서 1개 약 $0.052, 2027-01부터 2배 ([COST](docs/COST.md)). 무료 등급이면 입력이 Google 제품 개선에 쓰일 수 있어 회사 기획서는 등급 확인 후 사용
 - 내부 기밀 정보는 AI에 전달하지 말 것
