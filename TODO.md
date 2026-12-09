@@ -13,8 +13,8 @@
 | # | 작업 | 완료 기준 | 담당 |
 |---|---|---|---|
 | 1 | **사람이 기획서 1개를 다시 채점** (Claude 채점 기준 검증) | 사람 판정과 Claude 판정의 차이를 `reports/demo_eval/`에 기록, 기준이 다르면 grading 기준 수정 | 사용자 |
-| 2 | **`fix/sanitizer-keep-symbols`로 10개 재측정** (B1) | 새 타임스탬프 결과 10개 + 채점 + 기준선 대비 표. OMIP-03 TC_007/014 부호 확인, `raw_llm`으로 반전 경로 확인 | 실행은 사용자 요청 시 |
-| 3 | 재측정 결과가 기준선보다 나쁘지 않으면 B1 브랜치 main 병합 | `python -m pytest -q` 43 passed, `docs/eval` 전후 표 갱신, README 반영 | 사용자 승인 후 |
+| 2 | ✅ 2026-12-10 완료(Gemini, 기호 손상 0건) — **`fix/sanitizer-keep-symbols`로 10개 재측정** (B1) | 새 타임스탬프 결과 10개 + 채점 + 기준선 대비 표. OMIP-03 TC_007/014 부호 확인, `raw_llm`으로 반전 경로 확인 | 실행은 사용자 요청 시 |
+| 3 | ✅ 2026-12-10 병합 — 재측정 결과가 기준선보다 나쁘지 않으면 B1 브랜치 main 병합 | `python -m pytest -q` 43 passed, `docs/eval` 전후 표 갱신, README 반영 | 사용자 승인 후 |
 
 ## P1 — 결함 패턴 수정 (위험한 순서, 하나씩)
 

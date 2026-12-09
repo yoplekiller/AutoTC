@@ -58,7 +58,7 @@
 
 | # | 버그 | 위치 | 영향 | 상태 |
 |---|---|---|---|---|
-| B1 | 정제 필터가 허용 목록 방식이라 `− ℃ ÷ · ± → ㎍` 이모지 삭제. "−5℃ 이하"가 "5 이하"로 부호 반전 | `tc_core.py` `_FOREIGN_SCRIPT_PATTERN` (133행) | SPEC-OMIP-03 TC_007·TC_014가 "체감 5℃"로 생성됨 → 정상 앱이 Fail | 수정 브랜치 있음, 미병합 |
+| B1 | 정제 필터가 허용 목록 방식이라 `− ℃ ÷ · ± → ㎍` 이모지 삭제. "−5℃ 이하"가 "5 이하"로 부호 반전 | `tc_core.py` `_FOREIGN_SCRIPT_PATTERN` (133행) | SPEC-OMIP-03 TC_007·TC_014가 "체감 5℃"로 생성됨 → 정상 앱이 Fail | **2026-12-10 수정 병합**(재측정: 기호 손상 0건) |
 | B2 | TC 생성 단계([3])에 원문 기획서가 들어가지 않고 정제된 `augmented_spec`만 들어감 | `tc_core._call_tc_api` 프롬프트 | [1]단계에서 손상·누락된 조건이 TC로 그대로 내려감(B1이 최종 TC까지 간 경로로 추정. 원본 미저장이라 확정 못 함) | 미착수 |
 | B3 | `_fix_dangling_latin`이 문장 끝을 보정하면서 `"이 정상적으로 처리됨"`을 붙임 — Quality Gate가 추상 표현으로 보는 바로 그 문구 | `tc_core.py` 151행 | 관찰 불가능한 기대결과를 코드가 만들어 냄 (이 TC가 PASS면 강등되긴 함) | 미착수 |
 | B4 | Slack `/tc` 경로는 dedupe·추적성·JSON 저장이 빠져 있고, 시트 ID를 `SPREADSHEET_ID`가 아닌 `GOOGLE_SHEET_ID`에서 읽음 | `slack_app.py` | CLI·시트 경로와 결과가 다름 | 미착수 |
@@ -81,6 +81,7 @@
 
 | 날짜 | 내용 | 위치 |
 |---|---|---|
+| 2026-12-10 | B1 정제 레이어 수정 병합(금지 목록 방식 + `raw_llm` 저장). Gemini 10개 재측정: 기호 손상 0건, 사용 52%·삭제 32%(12-08 54%·28%, 1회 흔들림 범위). 삭제의 70%가 중복 | `docs/changes/2026-11-27_sanitizer_keep_symbols.md` |
 | 2026-12-09 | 기본 LLM을 Gemini로 전환: 워크플로 `LLM_PROVIDER: gemini` + Secret `GEMINI_API_KEY`, 로컬 `.env`. 코드 기본값(`llm.py`)은 groq 유지. 시트 자동감시 워크플로는 사용자 요청으로 비활성. 근거 = 같은 날 블라인드 비교(EOLMA-01 사용 53%→73%, Claude 채점) | `docs/changes/2026-12-09_ci-llm-provider-gemini.md` |
 | 2026-12-09 | 오래된 작업일지 3개(4·8월)와 내용이 같은 예시 엑셀(`sprint_mkqa.xlsx`) 삭제. 코드 변경 없음 | `chore/cleanup-old-docs` |
 | 2026-12-08 | Gemini로 데모 기획서 10개 재측정(Claude 채점, 블라인드 아님): 사용 18%→54%, 삭제 49%→28%, 경계 49%→77%, 공백 10%→62%. README·`docs/eval/tc-quality-baseline.md`에 전후 표 추가 | `docs/readme-gemini-remeasure` |
