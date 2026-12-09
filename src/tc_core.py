@@ -273,9 +273,35 @@ def augment_ticket_spec(groq_client: Groq, issue: dict, context: str = "") -> st
 
 # ── Groq: TC 생성 (단일 유형) ────────────────────────────────────────
 
+def _existing_tc_block(existing: list | None, max_chars: int = 140) -> str:
+    """앞 유형에서 이미 만든 TC를 다음 유형 프롬프트에 넣을 목록 문자열로 만든다.
+
+    2026-12-10: 유형마다 LLM을 따로 불러서, UI/UX·회귀·상태전이 칸이 앞에서 만든 기능·예외 TC를
+    모른 채 같은 검증을 다시 썼다(Gemini 10개 재측정 삭제 57건 중 중복 40건). 프롬프트의
+    "중복 금지"만으로는 다른 호출의 결과를 알 수 없어 지킬 수 없으므로 목록을 직접 넘긴다.
+    """
+    if not existing:
+        return ""
+    lines = []
+    for tc in existing:
+        scenario = (tc.get("테스트시나리오") or "").strip()
+        expected = (tc.get("기대결과") or "").strip()
+        line = f"- [{tc.get('테스트유형', '')}] {scenario} → {expected}"
+        if len(line) > max_chars:
+            line = line[:max_chars - 1] + "…"
+        lines.append(line)
+    return (
+        "\n\n[이미 작성된 TC — 앞 유형에서 작성됨, 같은 검증을 다시 쓰지 말 것]\n"
+        + "\n".join(lines)
+        + "\n- 위 목록과 같은 입력 조건으로 같은 기대결과를 확인하는 TC는 유형 이름·문장만 바꿔 다시 작성하지 마세요"
+          " (예: 기능 TC에 이미 있는 오류 문구 노출을 UI/UX·경계값·회귀 TC로 다시 쓰기)."
+        + "\n- 이 유형 관점에서 위 목록에 없는 새 조건이 없으면 빈 배열 [] 만 출력하세요."
+    )
+
+
 def _call_tc_api(groq_client: Groq, issue: dict, augmented_spec: str, context: str,
-                 test_type: str, count: int, start_idx: int) -> list:
-    """특정 테스트 유형의 TC를 생성합니다."""
+                 test_type: str, count: int, start_idx: int, existing: list | None = None) -> list:
+    """특정 테스트 유형의 TC를 생성합니다. existing = 앞 유형에서 이미 만든 TC(중복 방지용)."""
     type_guide = {
         "기능":     "정상적인 사용 흐름(Happy Path) — 기능이 올바르게 작동하는 시나리오",
         "예외처리": "오류 입력, 권한 없음, 서버 오류, 네트워크 오류 등 비정상 흐름",
@@ -303,13 +329,14 @@ def _call_tc_api(groq_client: Groq, issue: dict, augmented_spec: str, context: s
         ),
     }
     context_block = f"\n\n[기획서/서비스 컨텍스트]\n{context}" if context else ""
+    existing_block = _existing_tc_block(existing)
 
     prompt = f"""다음 티켓에 대해 [{test_type}] 유형 TC를 작성하세요.
 
 [목표 개수 — {count}개는 상한이 아니라 참고치입니다]
 이전 단계에서 이 유형에 배정된 목표는 {count}개입니다. 하지만 이 숫자를 억지로 채워야 하는 것은 아닙니다.
 요구사항에서 실제로 검증 가능한, 서로 다른 조건의 수만큼만 작성하세요. 그 수가 {count}개보다 적다면 적은 개수만 작성하고,
-개수를 채우기 위해 중복 케이스·추정 기능·임의의 예외/보안/UX 케이스를 만들지 마세요.
+개수를 채우기 위해 중복 케이스·추정 기능·임의의 예외/보안/UX 케이스를 만들지 마세요. 새로 검증할 조건이 없으면 0개(빈 배열)도 정상입니다.
 
 [테스트 유형 설명]
 {type_guide.get(test_type, test_type)}
@@ -318,13 +345,14 @@ def _call_tc_api(groq_client: Groq, issue: dict, augmented_spec: str, context: s
 티켓 키: {issue['key']} | 유형: {issue['issue_type']} | 제목: {issue['summary']}
 
 [요구사항]
-{augmented_spec}{context_block}
+{augmented_spec}{context_block}{existing_block}
 
 [작성 지침]
 - tc_id: 반드시 "TC_{{3자리}}" 형식 고정 (모듈 구분 없이), {start_idx:03d}번부터 시작
 - 테스트유형: 반드시 "{test_type}" 으로 고정
 - 사전조건/테스트단계: 번호 매겨서 구체적으로 작성 ("1. ..." 형식, 항목이 여러 개면 "2.", "3."으로 이어서)
-- 사전조건 각 항목: "~음"/"~함"체로 끝낼 것 (예: "로그인되어 있음", "예산이 설정되어 있음", "앱이 실행 중임" — "~있다", "~이다" 같은 서술형 종결 금지)
+- 사전조건 각 항목: "~음"/"~함"체로 끝낼 것 (예: "예산이 설정되어 있음", "앱이 실행 중임" — "~있다", "~이다" 같은 서술형 종결 금지)
+  요구사항에 로그인·회원·인증이 없으면 "로그인되어 있음" 같은 로그인 전제를 사전조건에 쓰지 않는다
   단, "~확인함"/"~검증함"/"~판단함"처럼 테스트가 수행할 검증 행위 자체는 사전조건에 쓰지 않는다(원칙 9 참고)
 - 기대결과: 반드시 "1. ...됨" 한 줄만 작성한다. 검증 항목이 여러 개 필요하면 기대결과에 줄을 추가하지 말고 TC 자체를 분리해서 각각 별도로 작성할 것(원칙 8 참고)
 - 기대결과: "~됨" 또는 "~함" 으로 끝낼 것 (예: "노출됨", "표시됨" — "나타남" 같은 표현은 사용 금지)
@@ -699,7 +727,7 @@ def generate_test_cases(groq_client: Groq, issue: dict, augmented_spec: str, con
     for test_type, count in plan:
         print(f"    [{test_type}] {count}개 생성 중...")
         try:
-            batch = _call_tc_api(groq_client, issue, augmented_spec, context, test_type, count, idx)
+            batch = _call_tc_api(groq_client, issue, augmented_spec, context, test_type, count, idx, existing=all_tcs)
         except DailyTokenLimitError as e:
             print(f"    [일일 한도 초과] {e}")
             print(f"    지금까지 생성된 {len(all_tcs)}개 TC로 저장합니다.")

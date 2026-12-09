@@ -81,6 +81,7 @@
 
 | 날짜 | 내용 | 위치 |
 |---|---|---|
+| 2026-12-10 | 유형 간 중복 방지(앞 유형 TC 목록을 다음 유형 프롬프트에 전달) + 사전조건 예시의 '로그인되어 있음' 제거. OMIP-02 1개·1회(Claude 채점): 사용 3→6, 삭제 6→3, 중복 5→0, 로그인 전제 9→1. **10개 재측정 전** | `fix/tc-dedupe-across-types`, `docs/changes/2026-12-10_tc-dedupe-across-types.md` |
 | 2026-12-10 | B1 정제 레이어 수정 병합(금지 목록 방식 + `raw_llm` 저장). Gemini 10개 재측정: 기호 손상 0건, 사용 52%·삭제 32%(12-08 54%·28%, 1회 흔들림 범위). 삭제의 70%가 중복 | `docs/changes/2026-11-27_sanitizer_keep_symbols.md` |
 | 2026-12-09 | 기본 LLM을 Gemini로 전환: 워크플로 `LLM_PROVIDER: gemini` + Secret `GEMINI_API_KEY`, 로컬 `.env`. 코드 기본값(`llm.py`)은 groq 유지. 시트 자동감시 워크플로는 사용자 요청으로 비활성. 근거 = 같은 날 블라인드 비교(EOLMA-01 사용 53%→73%, Claude 채점) | `docs/changes/2026-12-09_ci-llm-provider-gemini.md` |
 | 2026-12-09 | 오래된 작업일지 3개(4·8월)와 내용이 같은 예시 엑셀(`sprint_mkqa.xlsx`) 삭제. 코드 변경 없음 | `chore/cleanup-old-docs` |
