@@ -13,6 +13,7 @@ LLM 기반 조건 설계(자유서술형 분할 + TC 매핑)는 llm_condition_pl
 """
 
 import re
+import unicodedata
 
 from schemas import make_requirement
 from condition_planner import plan_conditions
@@ -29,25 +30,76 @@ _CLARIFICATION_HEADER_PATTERN = re.compile(
 _LEADING_MARKER_PATTERN = re.compile(r"^\s*(?:[-*・]|\d+[.)])\s*")
 
 
-def parse_requirements(augmented_spec: str, source_id: str) -> list:
+# ── REQ 원문 근거 대조 (2026-12-10) ─────────────────────────────────
+# REQ-N은 원문이 아니라 augment 단계에서 LLM이 쓴 문장이다. 12-10 재측정에서 삭제된 TC 12개 중 9개가
+# 지어낸 REQ(보안·권한 거부·조회 실패 처리 등)를 근거로 달고 Quality Gate를 PASS로 통과했다.
+# → REQ마다 원문 인용(근거: "...")을 받고, 인용이 원문에 실제로 있는지 대조한다. 의미 판단은 하지 않고
+#   "원문에 그 문장이 있나"만 본다 — 인용을 그럴듯하게 바꿔 쓰면 확인 안 된 것으로 처리된다(보수적).
+_REQ_QUOTE_PATTERN = re.compile(r"근거\s*[:：]\s*[\"“”'‘’「『]([^\"“”'‘’「」『』]+)[\"“”'‘’」』]")
+_ELLIPSIS_PATTERN = re.compile(r"…|\.{3,}")
+# 정규화 후 이보다 짧은 인용은 근거로 보지 않는다("금액" 같은 단어 하나는 원문 어디에나 있음)
+_MIN_QUOTE_CHARS = 6
+
+
+def _normalize_for_quote_match(text: str) -> str:
+    """문자·숫자만 남긴다(공백·문장부호·따옴표·표 기호·마크다운 차이는 무시)."""
+    text = unicodedata.normalize("NFKC", text or "")
+    return "".join(ch for ch in text if ch.isalnum())
+
+
+def find_unverified_requirements(augmented_spec: str, source_text: str) -> set:
+    """원문 인용이 없거나, 인용이 원문에서 확인되지 않는 REQ 번호 집합을 돌려준다.
+
+    source_text가 비어 있으면 대조할 수 없으므로 빈 집합(기존 동작 유지).
+    인용에 "…"가 있으면 조각마다 원문에 있어야 한다.
+    """
+    normalized_source = _normalize_for_quote_match(source_text)
+    if not normalized_source:
+        return set()
+
+    unverified = set()
+    for match in _REQ_ITEM_PATTERN.finditer(augmented_spec or ""):
+        req_id, body = f"REQ-{match.group(1)}", match.group(2)
+        quotes = _REQ_QUOTE_PATTERN.findall(body)
+        if not quotes:
+            unverified.add(req_id)
+            continue
+        ok = False
+        for quote in quotes:
+            fragments = [_normalize_for_quote_match(f) for f in _ELLIPSIS_PATTERN.split(quote)]
+            fragments = [f for f in fragments if f]
+            if (fragments and sum(len(f) for f in fragments) >= _MIN_QUOTE_CHARS
+                    and all(f in normalized_source for f in fragments)):
+                ok = True
+                break
+        if not ok:
+            unverified.add(req_id)
+    return unverified
+
+
+def parse_requirements(augmented_spec: str, source_id: str, source_text: str = "") -> list:
     """augmented_spec 텍스트에서 REQ-N 항목과 "확인이 필요한 질문" 섹션을 Requirement로 파싱한다.
 
-    REQ-N 항목은 status="OK"(원문에 번호가 매겨진 명시적 요구사항), 확인이 필요한 질문 섹션은
+    REQ-N 항목은 status="OK"(명시적 요구사항), 확인이 필요한 질문 섹션은
     status="NEEDS_CLARIFICATION"(아직 정책이 확정되지 않음)으로 분리한다.
+    source_text(원문)를 주면 원문 인용이 확인되지 않는 REQ는 status="NEEDS_CLARIFICATION",
+    source_type="INFERRED_REQUIREMENT"로 낮춘다(2026-12-10).
     """
     requirements = []
+    unverified = find_unverified_requirements(augmented_spec, source_text)
 
     for match in _REQ_ITEM_PATTERN.finditer(augmented_spec or ""):
         num, text = match.group(1), match.group(2).strip()
         if not text:
             continue
+        inferred = f"REQ-{num}" in unverified
         requirements.append(
             make_requirement(
                 requirement_id=f"REQ-{num}",
                 source_id=source_id,
                 original_text=text,
-                status="OK",
-                source_type="EXPLICIT_REQUIREMENT",
+                status="NEEDS_CLARIFICATION" if inferred else "OK",
+                source_type="INFERRED_REQUIREMENT" if inferred else "EXPLICIT_REQUIREMENT",
             )
         )
 

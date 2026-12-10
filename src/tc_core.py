@@ -17,6 +17,7 @@ from jira import JIRA
 from groq import Groq
 from dotenv import load_dotenv
 from utils import rate_limit_wait_seconds
+from traceability import find_unverified_requirements
 
 load_dotenv()
 
@@ -243,7 +244,13 @@ def augment_ticket_spec(groq_client: Groq, issue: dict, context: str = "") -> st
 1. 기능 목적
 2. 주요 기능 요구사항 (3~5개). 각 항목 맨 앞에 "REQ-1.", "REQ-2." 형식으로 고유 번호를 매길 것 (이 번호는 뒤에서 TC가 근거로 인용함)
 3. 예외/비정상 케이스 (2~3개). 각 항목 맨 앞에 이어서 "REQ-4.", "REQ-5." 형식으로 번호를 계속 매길 것
-4. 보안·권한 고려사항 (해당 시). 있다면 이어서 REQ 번호를 매길 것
+4. 보안·권한 고려사항 (티켓 설명에 보안·권한·인증 언급이 있을 때만). 있다면 이어서 REQ 번호를 매길 것. 없으면 "해당 없음"
+
+[REQ 근거 표시 — 모든 REQ 항목에 필수]
+- 각 REQ 문장 끝에 (근거: "티켓 설명에서 그대로 복사한 문장") 을 붙일 것. 글자를 바꾸지 말고 원문 그대로 복사함. 떨어진 두 부분이면 … 로 이음
+- 티켓 설명에 그 내용이 없고 도메인 지식으로 추론한 항목이면 (근거: 추론) 이라고 쓸 것
+- 근거 표시는 코드로 원문과 대조됨. 원문에 없는 인용은 추론으로 처리됨
+- 티켓 설명에서 정해지지 않은 동작(실패·권한 거부·0건 등의 처리 방식)은 REQ로 정하지 말고 5번 질문에 쓸 것
 5. 확인이 필요한 질문 (기획서/티켓에 명시되지 않았지만 QA 관점에서 기획자·개발자에게 반드시 확인해야 하는 것 — 예: 경계값 처리 기준, 동시 요청 시 우선순위, 상태 전이 실패 시 롤백 여부 등. 해당 없으면 "없음". 이 항목은 REQ 번호를 매기지 않음 — 아직 요구사항으로 확정되지 않았기 때문)
 
 설명 없이 위 형식만 출력하세요.""",
@@ -713,6 +720,26 @@ def dedupe_tc_list(tc_list: list, threshold: float = 0.82) -> list:
     return tc_list
 
 
+def apply_req_source_check(tc_list: list, unverified_req_ids: set) -> list:
+    """원문 인용이 확인되지 않은 REQ만 근거로 단 TC를 REVIEW로 강등한다(지우지 않음).
+
+    2026-12-10: 10개 재측정에서 삭제된 TC 12개 중 9개가 LLM이 보완 단계에서 지어낸 REQ를 근거로 달고
+    PASS로 통과했다. TC의 requirement_refs가 "존재하는 REQ"인지만 보던 기존 검사로는 못 잡는다.
+    확인된 REQ를 하나라도 근거로 달았으면 그대로 둔다(근거가 일부라도 원문에 있음).
+    """
+    for tc in tc_list:
+        refs = tc.get("requirement_refs") or []
+        unverified_refs = [r for r in refs if r in unverified_req_ids]
+        tc["unverified_requirement_refs"] = unverified_refs
+        if refs and len(unverified_refs) == len(refs):
+            tc["requirement_status"] = "NEEDS_CLARIFICATION"
+            if tc.get("quality_status") == "PASS":
+                tc["quality_status"] = "REVIEW"
+            reason = f"근거 REQ({', '.join(unverified_refs)})의 원문 인용이 기획서·티켓 원문에서 확인되지 않음 — 규칙 기반 자동 강등"
+            tc["quality_reason"] = (tc.get("quality_reason") + " / " if tc.get("quality_reason") else "") + reason
+    return tc_list
+
+
 def generate_test_cases(groq_client: Groq, issue: dict, augmented_spec: str, context: str = "") -> list:
     """스펙 복잡도 분석 후 유형별로 TC를 생성합니다."""
     print(f"  스펙 분석 중 (TC 플랜 결정)...")
@@ -738,4 +765,7 @@ def generate_test_cases(groq_client: Groq, issue: dict, augmented_spec: str, con
         all_tcs.extend(batch)
         idx += len(batch)
 
-    return all_tcs
+    unverified = find_unverified_requirements(augmented_spec, issue.get("description", ""))
+    if unverified:
+        print(f"  [근거 확인 안 됨] 원문 인용이 없거나 원문에 없는 REQ: {', '.join(sorted(unverified, key=lambda r: int(r.split('-')[1])))}")
+    return apply_req_source_check(all_tcs, unverified)
