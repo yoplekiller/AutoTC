@@ -78,6 +78,7 @@
 
 | 날짜 | 내용 | 위치 |
 |---|---|---|
+| 2026-12-10 | Phase 1b(측정 전): TC 단계에 원문·`EXC-n` 목록 투입(B2), 보완 단계 REQ 개수 제한 해제, `spec_case_refs` 인용을 원문 문구·숫자로 검증(문구 불일치·확인 필요 케이스 → REVIEW), 결과 JSON `spec_case_coverage`. pytest 109 | `feat/phase1-foundation`, `docs/changes/2026-12-10_tc-stage-source-and-cases.md` |
 | 2026-12-10 | Phase 1a: 기획서 원문 예외 케이스·범위 밖 규칙 추출(`spec_parser.py`, 결과 JSON `spec_cases`·`out_of_scope`). 규칙만으로 커버 판정은 수작업과 기획서별 2~6개 어긋나 판정 대신 1b 인용 검증에 쓰기로. pytest 99 | `feat/phase1-foundation`, `docs/changes/2026-12-10_spec-cases-extraction.md` |
 | 2026-12-10 | Phase 1 기반: 호출별 시간·토큰·비용 기록(`llm_usage.py`, `config/pricing.toml`, 결과 JSON `usage`), LLM 없는 파이프라인 재생 테스트(`tests/fakes.py`), CI pytest 워크플로. TC 생성 동작 변경 없음. pytest 91 | `feat/phase1-foundation`, `docs/changes/2026-12-10_phase1-foundation.md` |
 | 2026-12-10 | REQ 원문 인용 요구 + 코드 대조(`find_unverified_requirements`, `apply_req_source_check`). 10개 측정(Claude 채점·1회): 사용 73%→91%, 삭제 15%→1%, 경계 25→29/35, 공백 11→15/21, 예외 케이스 커버 60%(첫 측정), 758초·807원. 측정 중 대조기 버그 3건 발견·수정(REQ 경계, 인용 안 따옴표, `\n`) | `fix/req-source-check`, `docs/changes/2026-12-10_req-source-check.md` |

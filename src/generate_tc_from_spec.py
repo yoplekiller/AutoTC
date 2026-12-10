@@ -46,6 +46,7 @@ from groq import Groq
 from llm import get_llm_client, model_name, provider_name
 from llm_usage import UsageTracker, load_pricing
 from spec_parser import extract_out_of_scope, extract_spec_cases
+from spec_coverage import compute_spec_case_coverage
 
 from src.generate_tc import (
     DailyTokenLimitError,
@@ -103,7 +104,8 @@ def process_spec(groq_client: Groq, spec: str, key: str, context: str = "") -> d
     augmented_spec = augment_ticket_spec(groq_client, issue, context)
     print(f"  --- 요구사항 분석 ---\n{augmented_spec}\n  ---")
     print("  TC 생성 중...")
-    tc_list = generate_test_cases(groq_client, issue, augmented_spec, context)
+    spec_cases = extract_spec_cases(spec)  # 2026-12-10 Phase 1b: 원문 예외 케이스를 TC 단계에 넘김
+    tc_list = generate_test_cases(groq_client, issue, augmented_spec, context, spec_cases=spec_cases)
     tc_list = filter_tc_list(tc_list)
     tc_list = dedupe_tc_list(tc_list)
     print(f"  생성된 TC: {len(tc_list)}개")
@@ -125,6 +127,9 @@ def process_spec(groq_client: Groq, spec: str, key: str, context: str = "") -> d
     if invalid_references:
         print(f"  [경고] 존재하지 않는 요구사항을 참조한 TC {len(invalid_references)}건: {invalid_references}")
     print(f"  Coverage: {coverage_report['by_status']}")
+    spec_case_coverage = compute_spec_case_coverage(spec_cases, tc_list)
+    if spec_cases:
+        print(f"  기획서 예외 케이스: {spec_case_coverage['by_status']} (인용 기준 {spec_case_coverage['coverage_ratio']})")
 
     return {
         "key": issue["key"],
@@ -136,7 +141,8 @@ def process_spec(groq_client: Groq, spec: str, key: str, context: str = "") -> d
         "conditions": conditions,
         "coverage_report": coverage_report,
         # 2026-12-10 Phase 1a: LLM 요약을 거치지 않은 원문 예외 케이스·범위 밖 목록(규칙 추출)
-        "spec_cases": extract_spec_cases(spec),
+        "spec_cases": spec_cases,
+        "spec_case_coverage": spec_case_coverage,
         "out_of_scope": extract_out_of_scope(spec),
         "raw_llm": get_raw_llm_log(),
     }
