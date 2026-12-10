@@ -62,6 +62,8 @@ def test_replay_pipeline_produces_tcs_requirements_and_coverage():
     req_ids = [r["requirement_id"] for r in result["requirements"]]
     assert req_ids == ["REQ-1", "REQ-2", "REQ-3", "CLARIFY-1"]
     assert result["coverage_report"]["total_conditions"] >= 4
+    assert result["spec_cases"] == []  # 합성 기획서에 예외 절 없음 → 빈 목록(실패 아님)
+    assert result["out_of_scope"] == []
 
 
 def test_replay_pipeline_downgrades_tc_based_only_on_inferred_req():

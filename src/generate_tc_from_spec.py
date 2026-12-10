@@ -45,6 +45,7 @@ from dotenv import load_dotenv
 from groq import Groq
 from llm import get_llm_client, model_name, provider_name
 from llm_usage import UsageTracker, load_pricing
+from spec_parser import extract_out_of_scope, extract_spec_cases
 
 from src.generate_tc import (
     DailyTokenLimitError,
@@ -134,6 +135,9 @@ def process_spec(groq_client: Groq, spec: str, key: str, context: str = "") -> d
         "requirements": requirements,
         "conditions": conditions,
         "coverage_report": coverage_report,
+        # 2026-12-10 Phase 1a: LLM 요약을 거치지 않은 원문 예외 케이스·범위 밖 목록(규칙 추출)
+        "spec_cases": extract_spec_cases(spec),
+        "out_of_scope": extract_out_of_scope(spec),
         "raw_llm": get_raw_llm_log(),
     }
 
