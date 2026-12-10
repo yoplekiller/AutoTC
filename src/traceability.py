@@ -22,7 +22,9 @@ _REQ_ITEM_PATTERN = re.compile(
     # 다음 "REQ-N." 또는 다음 상위 섹션 번호("4. 보안...", "5. 확인이 필요한 질문" 등) 직전까지를
     # 이 요구사항의 본문으로 본다 — 해당 섹션에 REQ가 하나도 없어도(예: "4. 보안·권한: 해당 없음")
     # 앞선 REQ-N의 본문이 그 뒤 섹션 전체를 삼켜버리지 않게 하기 위함.
-    r"REQ-(\d+)\.\s*(.+?)(?=\n\s*REQ-\d+\.|\n\s*\d+\.\s|\Z)", re.DOTALL
+    # 2026-12-10: LLM이 "- REQ-2." / "**REQ-2.**"처럼 목록 기호·굵게 표시를 붙이면 다음 REQ 경계로 인식 못 해
+    # REQ-2가 REQ-1 본문에 합쳐지던 버그(근거 대조·추적성에서 REQ가 통째로 빠짐) → 앞뒤 기호 허용.
+    r"REQ-(\d+)\.\**\s*(.+?)(?=\n\s*(?:[-*•]\s*)?\**\s*REQ-\d+\.|\n\s*\d+\.\s|\Z)", re.DOTALL
 )
 _CLARIFICATION_HEADER_PATTERN = re.compile(
     r"확인이\s*필요한\s*질문[^\n]*\n"
@@ -35,7 +37,9 @@ _LEADING_MARKER_PATTERN = re.compile(r"^\s*(?:[-*・]|\d+[.)])\s*")
 # 지어낸 REQ(보안·권한 거부·조회 실패 처리 등)를 근거로 달고 Quality Gate를 PASS로 통과했다.
 # → REQ마다 원문 인용(근거: "...")을 받고, 인용이 원문에 실제로 있는지 대조한다. 의미 판단은 하지 않고
 #   "원문에 그 문장이 있나"만 본다 — 인용을 그럴듯하게 바꿔 쓰면 확인 안 된 것으로 처리된다(보수적).
-_REQ_QUOTE_PATTERN = re.compile(r"근거\s*[:：]\s*[\"“”'‘’「『]([^\"“”'‘’「」『』]+)[\"“”'‘’」』]")
+# 인용 안에 원문의 따옴표가 또 들어가는 경우가 많아(""새 정산 시작하기" → ...") 따옴표 짝으로 자르지 않고
+# "근거:" 뒤부터 마지막 닫는 괄호까지를 통째로 읽는다(따옴표·문장부호는 비교 때 어차피 무시됨).
+_REQ_QUOTE_START = re.compile(r"근거\s*[:：]\s*")
 _ELLIPSIS_PATTERN = re.compile(r"…|\.{3,}")
 # 정규화 후 이보다 짧은 인용은 근거로 보지 않는다("금액" 같은 단어 하나는 원문 어디에나 있음)
 _MIN_QUOTE_CHARS = 6
@@ -60,19 +64,22 @@ def find_unverified_requirements(augmented_spec: str, source_text: str) -> set:
     unverified = set()
     for match in _REQ_ITEM_PATTERN.finditer(augmented_spec or ""):
         req_id, body = f"REQ-{match.group(1)}", match.group(2)
-        quotes = _REQ_QUOTE_PATTERN.findall(body)
-        if not quotes:
+        start = _REQ_QUOTE_START.search(body)
+        if not start:
             unverified.add(req_id)
             continue
-        ok = False
-        for quote in quotes:
-            fragments = [_normalize_for_quote_match(f) for f in _ELLIPSIS_PATTERN.split(quote)]
-            fragments = [f for f in fragments if f]
-            if (fragments and sum(len(f) for f in fragments) >= _MIN_QUOTE_CHARS
-                    and all(f in normalized_source for f in fragments)):
-                ok = True
-                break
-        if not ok:
+        quote = re.sub(r"\)\s*$", "", body[start.end():].strip())
+        # 줄바꿈이 백슬래시+n 두 글자로 들어온 경우 — 'n'이 영문자로 남아 원문과 안 맞던 버그(12-10 EOLMA-02)
+        quote = quote.replace("\\n", " ")
+        fragments = [_normalize_for_quote_match(f) for f in _ELLIPSIS_PATTERN.split(quote)]
+        fragments = [f for f in fragments if f]
+        verified = (
+            bool(fragments)
+            and fragments != ["추론"]
+            and sum(len(f) for f in fragments) >= _MIN_QUOTE_CHARS
+            and all(f in normalized_source for f in fragments)
+        )
+        if not verified:
             unverified.add(req_id)
     return unverified
 

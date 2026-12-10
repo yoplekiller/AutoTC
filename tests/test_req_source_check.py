@@ -138,3 +138,40 @@ def test_tc_is_not_deleted():
     # AGENTS.md 규칙 5: 지우지 않고 표시만 한다
     tcs = [_tc(["REQ-6"]), _tc(["REQ-1"])]
     assert len(apply_req_source_check(tcs, {"REQ-6"})) == 2
+
+
+# ── 12-10 실측에서 나온 대조기 버그 (Gemini 10개 실행 결과로 발견) ─────────
+
+
+def test_dash_prefixed_reqs_are_each_checked():
+    # LLM이 "- REQ-2." 형식으로 쓰면 REQ-2가 REQ-1 본문에 합쳐져 검사를 안 받던 버그(EOLMA-03)
+    aug = (
+        '2. 주요 기능 요구사항\n'
+        '- REQ-1. 합계 (근거: "합계 = 모든 고정비 항목 금액의 단순 합")\n'
+        '- REQ-2. 서버 백업 (근거: 추론)\n'
+    )
+    assert find_unverified_requirements(aug, SOURCE) == {"REQ-2"}
+    reqs = [r["requirement_id"] for r in parse_requirements(aug, "SPEC-X")]
+    assert reqs == ["REQ-1", "REQ-2"]
+
+
+def test_quote_containing_inner_quotes_is_read():
+    # 근거 인용 안에 원문의 따옴표가 또 있는 경우(MGMK-03 REQ-8) — 바깥 따옴표에서 끊겨 오탐하던 버그
+    src = '9. "새 정산 시작하기" → 다이얼로그 취소 → 결과 화면 유지, 데이터 유지\n'
+    aug = 'REQ-1. 취소 시 유지 (근거: ""새 정산 시작하기" → 다이얼로그 취소 → 결과 화면 유지, 데이터 유지")\n'
+    assert find_unverified_requirements(aug, src) == set()
+
+
+def test_literal_backslash_n_in_quote_is_ignored():
+    # 인용에 줄바꿈이 "\n" 글자로 들어간 경우(EOLMA-02 REQ-2)
+    # 실제 출력은 백슬래시+n 두 글자. 'n'이 영문자로 남아 원문과 안 맞던 버그.
+    # 인용이 따옴표에서 끊기지 않게 안쪽 따옴표 없는 문장으로 재현한다.
+    src = '- 지출이 등록·수정·삭제되면 홈 화면의\n  남은 생활비가 즉시 다시 계산된다.\n'
+    aug = r'REQ-1. 재계산 (근거: "지출이 등록·수정·삭제되면 홈 화면의\n남은 생활비가 즉시 다시 계산된다.")' + "\n"
+    assert "\\n" in aug  # 백슬래시+n 두 글자가 들어 있음을 확인
+    assert find_unverified_requirements(aug, src) == set()
+
+
+def test_bold_prefixed_req_is_split():
+    aug = '**REQ-1.** 합계 (근거: "합계 = 모든 고정비 항목 금액의 단순 합")\n**REQ-2.** 백업 (근거: 추론)\n'
+    assert find_unverified_requirements(aug, SOURCE) == {"REQ-2"}
