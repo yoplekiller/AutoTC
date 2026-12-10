@@ -1,0 +1,26 @@
+# LLM 단가 (100만 토큰당 USD) — 비용 기록(src/llm_usage.py)이 읽는다.
+# 값을 바꿀 때는 확인한 날짜와 출처를 같이 적는다. 청구서와 대조한 값이 아니다.
+
+# 환율 가정 (청구 통화 변환용, 실제 환율 아님)
+krw_per_usd = 1400
+
+# 키 = "제공자:모델". 같은 모델에 단가가 여러 개면 실행 날짜 기준으로 가장 최근 effective_from을 쓴다.
+# cached_input_per_1m: 확인 안 했으면 넣지 않는다(넣지 않으면 캐시 토큰도 일반 입력 단가로 계산).
+
+[[models."gemini:gemini-3.8-flash"]]
+effective_from = "2026-01-01"
+input_per_1m = 0.75
+output_per_1m = 3.75
+source = "ai.google.dev/gemini-api/docs/pricing (2026-12-09 확인, 유료 등급)"
+
+[[models."gemini:gemini-3.8-flash"]]
+effective_from = "2027-01-01"
+input_per_1m = 1.50
+output_per_1m = 7.50
+source = "같은 페이지의 2027-01-01 인상 공지 (2026-12-09 확인)"
+
+[[models."groq:openai/gpt-oss-120b"]]
+effective_from = "2026-01-01"
+input_per_1m = 0.33
+output_per_1m = 0.71
+source = "console.groq.com/docs/model/openai/gpt-oss-120b (2026-12-09 확인)"

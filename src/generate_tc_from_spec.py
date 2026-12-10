@@ -43,7 +43,8 @@ from datetime import datetime
 
 from dotenv import load_dotenv
 from groq import Groq
-from llm import get_llm_client
+from llm import get_llm_client, model_name, provider_name
+from llm_usage import UsageTracker, load_pricing
 
 from src.generate_tc import (
     DailyTokenLimitError,
@@ -182,13 +183,20 @@ def main():
     key = args.key or slugify(label_source)
     print(f"결과 식별 키: {key}")
 
-    groq_client = get_llm_client()
+    # 2026-12-10: 호출별 시간·토큰·비용을 결과 JSON의 "usage"에 남긴다(기존 키는 그대로).
+    groq_client = UsageTracker(get_llm_client())
 
     try:
         result = process_spec(groq_client, spec, key, context)
     except DailyTokenLimitError as e:
         print(f"\n[일일 한도 초과] {e}")
         sys.exit(1)
+
+    result["usage"] = groq_client.report(provider_name(), model_name(), load_pricing())
+    _s = result["usage"]["summary"]
+    _krw = f", 약 {_s['cost_krw']}원" if _s["cost_krw"] is not None else ""
+    print(f"  LLM 사용량: 호출 {_s['calls']}회(실패 {_s['failed_calls']}), {_s['seconds']}초, "
+          f"입력 {_s['prompt_tokens']:,} / 출력 {_s['completion_tokens']:,} / 생각 {_s['thinking_tokens']:,} 토큰{_krw}")
 
     # url을 명시적으로 넣어야 save_excel/save_to_sheets가 Jira 링크 대신 이 링크를 쓴다.
     # 로컬 파일 입력이라 링크가 없으면 빈 문자열을 넣어서, 존재하지도 않는 Jira 티켓 링크가

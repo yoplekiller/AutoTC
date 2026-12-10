@@ -21,13 +21,19 @@ from groq import Groq
 
 from schemas import make_test_condition
 from utils import rate_limit_wait_seconds
+from llm_usage import llm_stage
 
 MODEL = "openai/gpt-oss-120b"
 MAX_CONDITIONS_PER_REQUIREMENT = 6
 
 
-def _chat_json(groq_client: Groq, system: str, prompt: str, max_tokens: int) -> dict | None:
+def _chat_json(groq_client: Groq, system: str, prompt: str, max_tokens: int, stage: str = "condition") -> dict | None:
     """JSON 응답 1회 호출. 분당 Rate Limit만 재시도하고, 그 외 실패는 None(=폴백 신호)으로 돌려준다."""
+    with llm_stage(stage):
+        return _chat_json_inner(groq_client, system, prompt, max_tokens)
+
+
+def _chat_json_inner(groq_client: Groq, system: str, prompt: str, max_tokens: int) -> dict | None:
     for attempt in range(3):
         try:
             response = groq_client.chat.completions.create(
@@ -106,6 +112,7 @@ input_partition/initial_state/event는 해당 없으면 null."""
 
     data = _chat_json(
         groq_client,
+        stage="condition:refine",
         system=(
             "당신은 경력 10년차 시니어 QA 엔지니어입니다. 요구사항을 테스트 조건(Test Condition)으로 분할합니다. "
             "요구사항 원문에 근거 없는 조건은 절대 만들지 않습니다. JSON만 출력하세요."
@@ -197,6 +204,7 @@ def assign_test_cases_with_llm(groq_client: Groq, conditions: list, tc_list: lis
 
     data = _chat_json(
         groq_client,
+        stage="condition:assign",
         system="당신은 QA 리드입니다. TC와 테스트 조건의 추적성을 매핑합니다. 근거가 약하면 null로 둡니다. JSON만 출력하세요.",
         prompt=prompt,
         max_tokens=1500,

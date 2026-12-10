@@ -18,6 +18,7 @@ from groq import Groq
 from dotenv import load_dotenv
 from utils import rate_limit_wait_seconds
 from traceability import find_unverified_requirements
+from llm_usage import llm_stage
 
 load_dotenv()
 
@@ -215,6 +216,11 @@ def _sanitize_text(value):
 
 def augment_ticket_spec(groq_client: Groq, issue: dict, context: str = "") -> str:
     """부실한 티켓 설명을 AI로 보완해 테스트 관점 요구사항을 추론합니다."""
+    with llm_stage("augment"):
+        return _augment_ticket_spec(groq_client, issue, context)
+
+
+def _augment_ticket_spec(groq_client: Groq, issue: dict, context: str = "") -> str:
     context_section = f"\n\n[서비스 컨텍스트]\n{context}" if context else ""
 
     response = None
@@ -743,7 +749,8 @@ def apply_req_source_check(tc_list: list, unverified_req_ids: set) -> list:
 def generate_test_cases(groq_client: Groq, issue: dict, augmented_spec: str, context: str = "") -> list:
     """스펙 복잡도 분석 후 유형별로 TC를 생성합니다."""
     print(f"  스펙 분석 중 (TC 플랜 결정)...")
-    plan = analyze_spec_for_plan(groq_client, issue, augmented_spec, context)
+    with llm_stage("plan"):
+        plan = analyze_spec_for_plan(groq_client, issue, augmented_spec, context)
     total = sum(n for _, n in plan)
     plan_str = " + ".join([f"{t} {n}개" for t, n in plan])
     print(f"  플랜 확정: {plan_str} = 총 {total}개")
@@ -754,7 +761,8 @@ def generate_test_cases(groq_client: Groq, issue: dict, augmented_spec: str, con
     for test_type, count in plan:
         print(f"    [{test_type}] {count}개 생성 중...")
         try:
-            batch = _call_tc_api(groq_client, issue, augmented_spec, context, test_type, count, idx, existing=all_tcs)
+            with llm_stage(f"tc:{test_type}"):
+                batch = _call_tc_api(groq_client, issue, augmented_spec, context, test_type, count, idx, existing=all_tcs)
         except DailyTokenLimitError as e:
             print(f"    [일일 한도 초과] {e}")
             print(f"    지금까지 생성된 {len(all_tcs)}개 TC로 저장합니다.")

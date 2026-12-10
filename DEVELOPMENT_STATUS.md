@@ -78,6 +78,7 @@
 
 | 날짜 | 내용 | 위치 |
 |---|---|---|
+| 2026-12-10 | Phase 1 기반: 호출별 시간·토큰·비용 기록(`llm_usage.py`, `config/pricing.toml`, 결과 JSON `usage`), LLM 없는 파이프라인 재생 테스트(`tests/fakes.py`), CI pytest 워크플로. TC 생성 동작 변경 없음. pytest 91 | `feat/phase1-foundation`, `docs/changes/2026-12-10_phase1-foundation.md` |
 | 2026-12-10 | REQ 원문 인용 요구 + 코드 대조(`find_unverified_requirements`, `apply_req_source_check`). 10개 측정(Claude 채점·1회): 사용 73%→91%, 삭제 15%→1%, 경계 25→29/35, 공백 11→15/21, 예외 케이스 커버 60%(첫 측정), 758초·807원. 측정 중 대조기 버그 3건 발견·수정(REQ 경계, 인용 안 따옴표, `\n`) | `fix/req-source-check`, `docs/changes/2026-12-10_req-source-check.md` |
 | 2026-12-10 | 중복 방지 수정 **10개 전체 재측정**(나머지 6개 추가, Claude 채점, 각 1회): 사용 52%→73%, 삭제 32%→15%, 중복 40→1, 경계값 24→25/35, 공백 11/21 동일. 남은 삭제 = 보안 창작 9·공백 지어냄 8 | `docs/dedupe-10-spec-eval` |
 | 2026-12-10 | 유형 간 중복 방지(앞 유형 TC 목록을 다음 유형 프롬프트에 전달) + 사전조건 예시의 '로그인되어 있음' 제거. 기획서 4개·각 1회(Claude 채점): 사용 38%→72%, 삭제 34%→13%, 중복 20→0, 로그인 전제 17→0, 경계값·공백 감지 동일. **10개 재측정 전** | `fix/tc-dedupe-across-types`, `docs/changes/2026-12-10_tc-dedupe-across-types.md` |

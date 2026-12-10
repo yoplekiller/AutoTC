@@ -1,0 +1,22 @@
+name: Tests
+
+# 2026-12-10: 단위 테스트를 PR·push마다 돌린다. LLM·외부 서비스 호출 없음 → 시크릿 불필요.
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  pytest:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+          cache: pip
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+      - name: Run tests
+        run: python -m pytest -q
