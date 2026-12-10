@@ -541,7 +541,7 @@ def process_keys(jira: JIRA, groq_client: Groq, issue_keys: list, context: str =
         for tc in tc_list:
             print(f"    [{tc.get('tc_id')}] [{tc.get('대분류', '-')}] [{tc.get('테스트유형', '-')}] [{tc.get('우선순위', '-')}] {tc.get('테스트시나리오', '')}")
 
-        requirements = parse_requirements(augmented_spec, source_id=issue["key"])
+        requirements = parse_requirements(augmented_spec, source_id=issue["key"], source_text=issue.get("description", ""))
         conditions = build_conditions(requirements)
         conditions, condition_assignments = plan_conditions_with_llm(groq_client, requirements, conditions, tc_list)
         conditions, tc_list, invalid_references = link_test_cases(

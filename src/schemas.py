@@ -34,6 +34,7 @@ CONDITION_PLANNING_STATUSES = {
 SOURCE_TYPES = {
     "EXPLICIT_REQUIREMENT",  # augment_ticket_spec가 "REQ-N."으로 번호 매긴 항목
     "POLICY_GAP",            # "확인이 필요한 질문" 섹션 — 아직 정책이 확정되지 않음
+    "INFERRED_REQUIREMENT",  # REQ-N이지만 원문 인용(근거)이 원문에서 확인되지 않음 — LLM이 보완 단계에서 만든 요구사항(2026-12-10)
 }
 
 

@@ -111,7 +111,7 @@ def process_spec(groq_client: Groq, spec: str, key: str, context: str = "") -> d
             f"[{tc.get('테스트유형', '-')}] [{tc.get('우선순위', '-')}] {tc.get('테스트시나리오', '')}"
         )
 
-    requirements = parse_requirements(augmented_spec, source_id=issue["key"])
+    requirements = parse_requirements(augmented_spec, source_id=issue["key"], source_text=issue.get("description", ""))
     conditions = build_conditions(requirements)
     conditions, condition_assignments = plan_conditions_with_llm(groq_client, requirements, conditions, tc_list)
     conditions, tc_list, invalid_references = link_test_cases(
