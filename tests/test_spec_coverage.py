@@ -123,3 +123,38 @@ def test_pipeline_passes_cases_to_tc_stage_and_reports_coverage():
     cov = result["spec_case_coverage"]
     assert cov["by_status"]["COVERED"] == 1 and cov["by_status"]["CLAIMED_MISMATCH"] == 1
     assert {t["tc_id"]: t["quality_status"] for t in result["test_cases"]} == {"TC_001": "PASS", "TC_002": "REVIEW"}
+
+
+# ── 4개 측정(2026-12-10 15:48)에서 나온 오탐 2종 — 수정 전 코드에서 실패 ──
+
+def test_split_case_tc_checking_non_message_part_is_not_quote_mismatch():
+    case = extract_spec_cases('## 5. 예외 케이스\n1. 비 없음 + UV 원본 5.4 → 표시 "5 · 보통", 양산 없음\n')[0]
+    no_parasol = _tc("TC_013", "1. '챙길 것' 영역에 '양산' 아이템이 노출되지 않음", ["EXC-1"], steps="1. UV 5.4로 설정함")
+    assert check_case_ref(no_parasol, case) == "VERIFIED"
+
+
+def test_dedupe_keeps_tcs_citing_different_cases():
+    from tc_core import dedupe_tc_list
+    a = _tc("TC_001", "1. 상의 '민소매 또는 반팔', 하의 '반바지'로 표시됨", ["EXC-1"], steps="1. 평균 28.0℃ 설정함")
+    b = _tc("TC_002", "1. 상의 '반팔', 하의 '반바지 또는 얇은 긴바지'로 표시됨", ["EXC-3"], steps="1. 평균 23.0℃ 설정함")
+    a["테스트시나리오"] = "외출 구간 평균 기온 28℃ 이상일 때 VERY_HOT 옷차림 추천 결과 확인"
+    b["테스트시나리오"] = "외출 구간 평균 기온 23℃ 이상 28℃ 미만일 때 HOT 옷차림 추천 결과 확인"
+    dedupe_tc_list([a, b])
+    assert b["dedupe_status"] == "UNIQUE"
+
+
+def test_dedupe_keeps_same_case_with_different_input_numbers():
+    from tc_core import dedupe_tc_list
+    a = _tc("TC_010", "1. '낮과 밤의 기온 차가 커요.' 문구가 노출됨", ["EXC-15"], steps="1. 기온차 8.0℃로 설정함")
+    b = _tc("TC_019", "1. '낮과 밤의 기온 차가 커요.' 문구가 노출되지 않음", ["EXC-15"], steps="1. 기온차 7.9℃로 설정함")
+    a["테스트시나리오"] = b["테스트시나리오"] = "외출 구간 최고-최저 기온차 레이어링 안내 문구 노출 확인"
+    dedupe_tc_list([a, b])
+    assert b["dedupe_status"] == "UNIQUE"
+
+
+def test_dedupe_still_flags_same_case_same_numbers():
+    from tc_core import dedupe_tc_list
+    a = _tc("TC_001", '1. "닉네임을 입력해주세요." 문구가 노출됨', ["EXC-1"])
+    b = _tc("TC_002", '1. "닉네임을 입력해주세요." 문구가 노출됨', ["EXC-1"])
+    dedupe_tc_list([a, b])
+    assert b["dedupe_status"] == "POSSIBLE_DUPLICATE"

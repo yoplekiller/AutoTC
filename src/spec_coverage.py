@@ -6,17 +6,21 @@ TC가 인용한 기획서 예외 케이스(EXC-n)를 원문 앵커로 검증하�
 그래서 TC가 케이스 번호를 직접 인용하게 하고(spec_case_refs), 코드는 인용이 맞는지만 확인한다.
 
 검증 규칙(의미 판단 없음):
-- 케이스 기대 동작 쪽(→ 뒤)의 따옴표 문구는 TC 기대결과에 원문 그대로(문자·숫자 기준) 있어야 한다.
-  없으면 PASS → REVIEW (기획서 문구를 "오류 문구가 노출됨"처럼 뭉개는 패턴 5 대응).
+- 케이스 기대 동작 쪽(→ 뒤)의 따옴표 문구: TC 기대결과가 문구·표시를 검증하는데 원문 문구가 하나도 없으면
+  PASS → REVIEW (기획서 문구를 "오류 문구가 노출됨"처럼 뭉개는 패턴 5 대응). 기대 동작이 여럿인 케이스를
+  TC 여러 개로 나눠 문구가 아닌 쪽만 검증하는 TC는 통과(4개 측정에서 OMIP-03 TC_013 오탐 후 수정).
 - 케이스에 숫자가 있으면 그중 하나 이상이 TC 본문에 있어야 한다. 없으면 표시만 한다(강등 안 함 —
   "UV 2/3/7…"처럼 한 케이스를 여러 TC로 나누면 TC마다 숫자 일부만 갖는 게 정상이라).
 - "확인 필요" 케이스(OPEN_QUESTION)를 근거로 단 TC는 기대결과를 지어낸 것이므로 PASS → REVIEW.
 - TC는 지우지 않는다(AGENTS.md 규칙 5).
 """
 
+import re
+
 from spec_parser import extract_numbers, extract_quotes, normalize_text
 
 _TC_TEXT_FIELDS = ("테스트시나리오", "사전조건", "테스트단계", "기대결과")
+_MESSAGE_WORDS = re.compile(r"문구|메시지|안내|토스트|팝업|다이얼로그|오류")
 
 
 def _as_ref_list(value) -> list:
@@ -39,8 +43,11 @@ def check_case_ref(tc: dict, case: dict) -> str:
     numbers = case.get("numbers") or []
     if not expected_quotes and not numbers:
         return "UNANCHORED"
-    tc_expected = normalize_text(str(tc.get("기대결과", "")))
-    if any(normalize_text(q) not in tc_expected for q in expected_quotes):
+    tc_expected_raw = str(tc.get("기대결과", ""))
+    tc_expected = normalize_text(tc_expected_raw)
+    # 문구를 검증한다고 하면서(문구·메시지·안내) 원문 문구가 하나도 없으면 뭉갠 것.
+    # 기대 동작이 여럿인 케이스를 TC 여러 개로 나눈 경우(예: '표시 "5 · 보통", 양산 없음' 중 양산만 검증)는 정상.
+    if expected_quotes and not any(normalize_text(q) in tc_expected for q in expected_quotes)             and _MESSAGE_WORDS.search(tc_expected_raw):
         return "QUOTE_MISMATCH"
     if numbers:
         tc_numbers = set(extract_numbers(" ".join(str(tc.get(f, "")) for f in _TC_TEXT_FIELDS)))

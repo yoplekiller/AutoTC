@@ -20,6 +20,7 @@ from utils import rate_limit_wait_seconds
 from traceability import find_unverified_requirements
 from llm_usage import llm_stage
 from spec_coverage import verify_spec_case_refs
+from spec_parser import extract_numbers
 
 load_dotenv()
 
@@ -727,6 +728,24 @@ def filter_tc_list(tc_list: list) -> list:
     return valid
 
 
+def _distinct_spec_cases(tc: dict, other: dict) -> bool:
+    """두 TC가 서로 다른 기획서 예외 케이스를 검증하면 문장이 비슷해도 중복이 아니다 (2026-12-10, Phase 1b).
+
+    4개 측정에서 "평균 23.0℃ → HOT"과 "28.0℃ → VERY_HOT", "기온차 8℃ 노출"과 "7.9℃ 미노출"처럼
+    값만 다른 경계 TC가 유사도 0.82를 넘어 중복 후보로 찍혔다(9건 중 9건 오탐). 2026-09-09 경계값 TC가
+    함께 지워지던 문제와 같은 원인 — 인용한 케이스가 다르거나, 같은 케이스라도 입력 숫자가 다르면 구분한다.
+    """
+    refs_a = tc.get("spec_case_refs") if isinstance(tc.get("spec_case_refs"), list) else []
+    refs_b = other.get("spec_case_refs") if isinstance(other.get("spec_case_refs"), list) else []
+    if not refs_a and not refs_b:
+        return False
+    if set(refs_a) != set(refs_b):
+        return True
+    def _input_numbers(t):
+        return set(extract_numbers(" ".join(str(t.get(f, "")) for f in ("사전조건", "테스트단계"))))
+    return _input_numbers(tc) != _input_numbers(other)
+
+
 def dedupe_tc_list(tc_list: list, threshold: float = 0.82) -> list:
     """테스트 목적(시나리오+기대결과) 문장이 서로 유사한 TC를 찾아 표시합니다 (물리 삭제하지 않음).
 
@@ -744,7 +763,8 @@ def dedupe_tc_list(tc_list: list, threshold: float = 0.82) -> list:
         expected = (tc.get("기대결과") or "").strip()
         signature = f"{scenario} {expected}"
         match = next(
-            (orig_tc for sig, orig_tc in originals if SequenceMatcher(None, signature, sig).ratio() >= threshold),
+            (orig_tc for sig, orig_tc in originals
+             if SequenceMatcher(None, signature, sig).ratio() >= threshold and not _distinct_spec_cases(tc, orig_tc)),
             None,
         )
         if match is not None:
