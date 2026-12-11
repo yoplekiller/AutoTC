@@ -188,6 +188,26 @@ def _resolve_condition_id(
     return None
 
 
+def assignments_from_condition_refs(tc_list: list, conditions: list) -> dict:
+    """TC가 직접 인용한 condition_refs를 {tc_id: condition_id}로 바꾼다 (2026-12-11, Phase 1c).
+
+    조건을 TC보다 먼저 설계해 TC 프롬프트에 넣으면 TC가 조건 번호를 직접 단다. 인용은 믿지 않고
+    "있는 조건인가 + TC가 참조한 요구사항 소속인가"만 확인한다. 통과 못 한 번호는 TC의
+    invalid_condition_refs에 남기고 버린다(TC는 지우지 않음). 여러 개를 인용하면 첫 유효 번호를 쓴다 —
+    TC 1개 = 검증 목적 1개 원칙상 조건도 1개가 정상이다.
+    """
+    req_of_condition = {c["condition_id"]: c["requirement_id"] for c in conditions}
+    assignments = {}
+    for tc in tc_list:
+        refs = tc.get("condition_refs") if isinstance(tc.get("condition_refs"), list) else []
+        req_refs = set(tc.get("requirement_refs") or [])
+        valid = [r for r in refs if req_of_condition.get(r) in req_refs]
+        tc["invalid_condition_refs"] = [r for r in refs if r not in valid]
+        if valid and tc.get("tc_id"):
+            assignments[tc["tc_id"]] = valid[0]
+    return assignments
+
+
 def link_test_cases(
     conditions: list,
     requirements: list,

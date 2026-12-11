@@ -78,8 +78,9 @@ def test_replay_pipeline_downgrades_tc_based_only_on_inferred_req():
 def test_replay_pipeline_tags_every_call_with_a_stage():
     tracker, _ = _run()
     stages = [c["stage"] for c in tracker.calls]
-    assert stages[:4] == ["augment", "plan", "tc:기능", "tc:예외처리"]
-    assert all(s.startswith("condition") for s in stages[4:])
+    # 2026-12-11 Phase 1c: 조건 설계가 TC 생성 뒤 → 앞으로 옮겨짐(전: augment, plan, tc..., condition...)
+    assert stages[:5] == ["augment", "condition:refine", "plan", "tc:기능", "tc:예외처리"]
+    assert all(s.startswith("condition") for s in stages[5:])
     assert "unknown" not in stages
     report = build_usage_report(tracker.calls, "gemini", "gemini-3.8-flash",
                                 {"krw_per_usd": 1400, "models": {"gemini:gemini-3.8-flash": [

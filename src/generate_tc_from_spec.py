@@ -64,10 +64,10 @@ from src.generate_tickets_from_spec import (
     read_spec_from_confluence,
 )
 from src.traceability import (
-    parse_requirements, build_conditions, link_test_cases,
+    parse_requirements, build_conditions, link_test_cases, assignments_from_condition_refs,
     compute_coverage_report, is_generation_complete,
 )
-from src.llm_condition_planner import plan_conditions_with_llm
+from src.llm_condition_planner import refine_conditions_with_llm, assign_uncited_test_cases
 # src.generate_tc가 쓰는 것과 같은 모듈 객체(top-level 이름 tc_core)에서 가져와야 기록이 공유됨
 from tc_core import reset_raw_llm_log, get_raw_llm_log
 
@@ -103,9 +103,14 @@ def process_spec(groq_client: Groq, spec: str, key: str, context: str = "") -> d
     print("  요구사항 추론 중...")
     augmented_spec = augment_ticket_spec(groq_client, issue, context)
     print(f"  --- 요구사항 분석 ---\n{augmented_spec}\n  ---")
+    # 2026-12-11 Phase 1c: 조건을 TC보다 먼저 설계해 유형별 TC 단계에 넘긴다(전엔 TC 생성 뒤 추적성용으로만 설계).
+    requirements = parse_requirements(augmented_spec, source_id=issue["key"], source_text=issue.get("description", ""))
+    conditions = refine_conditions_with_llm(groq_client, requirements, build_conditions(requirements))
+    print(f"  테스트 조건 선설계: {len(conditions)}개")
     print("  TC 생성 중...")
     spec_cases = extract_spec_cases(spec)  # 2026-12-10 Phase 1b: 원문 예외 케이스를 TC 단계에 넘김
-    tc_list = generate_test_cases(groq_client, issue, augmented_spec, context, spec_cases=spec_cases)
+    tc_list = generate_test_cases(groq_client, issue, augmented_spec, context, spec_cases=spec_cases,
+                                  conditions=conditions)
     tc_list = filter_tc_list(tc_list)
     tc_list = dedupe_tc_list(tc_list)
     print(f"  생성된 TC: {len(tc_list)}개")
@@ -115,9 +120,9 @@ def process_spec(groq_client: Groq, spec: str, key: str, context: str = "") -> d
             f"[{tc.get('테스트유형', '-')}] [{tc.get('우선순위', '-')}] {tc.get('테스트시나리오', '')}"
         )
 
-    requirements = parse_requirements(augmented_spec, source_id=issue["key"], source_text=issue.get("description", ""))
-    conditions = build_conditions(requirements)
-    conditions, condition_assignments = plan_conditions_with_llm(groq_client, requirements, conditions, tc_list)
+    cited = assignments_from_condition_refs(tc_list, conditions)
+    condition_assignments = assign_uncited_test_cases(groq_client, conditions, tc_list, cited)
+    print(f"  조건 인용: TC {len(cited)}/{len(tc_list)}개가 유효한 조건 번호를 직접 인용")
     conditions, tc_list, invalid_references = link_test_cases(
         conditions, requirements, tc_list, condition_assignments=condition_assignments
     )

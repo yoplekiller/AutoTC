@@ -224,6 +224,19 @@ def assign_test_cases_with_llm(groq_client: Groq, conditions: list, tc_list: lis
     return assignments
 
 
+def assign_uncited_test_cases(groq_client: Groq, conditions: list, tc_list: list, cited: dict) -> dict:
+    """조건 선설계(Phase 1c) 후: TC가 직접 인용한 매핑(cited)은 그대로 쓰고, 인용 없는 TC만 사후 매핑 호출에 넘긴다.
+
+    모든 TC가 유효한 조건을 인용했으면 LLM을 부르지 않는다(호출 1회 절약).
+    """
+    uncited = [tc for tc in tc_list if tc.get("tc_id") not in cited]
+    assignments = dict(cited)
+    if uncited:
+        for tc_id, condition_id in assign_test_cases_with_llm(groq_client, conditions, uncited).items():
+            assignments.setdefault(tc_id, condition_id)
+    return assignments
+
+
 def plan_conditions_with_llm(groq_client: Groq, requirements: list, conditions: list, tc_list: list) -> tuple:
     """진입점 3곳(generate_tc/watch_sheet/generate_tc_from_spec)에서 쓰는 한 줄짜리 묶음.
 

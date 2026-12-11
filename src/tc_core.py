@@ -314,6 +314,31 @@ def _source_block(issue: dict, spec_cases: list | None) -> str:
     return block
 
 
+def _condition_block(conditions: list | None) -> str:
+    """TC보다 먼저 설계한 테스트 조건 목록을 유형별 TC 프롬프트에 넣는다 (2026-12-11, Phase 1c).
+
+    조건 설계는 원래 TC를 다 만든 뒤 추적성 계산용으로만 돌았다 — TC 단계는 "무엇을 검증할지" 목록 없이
+    유형 이름만 보고 썼고, 그 결과 쉬운 케이스는 겹치고 핵심 정책(OMIP-02 복장 경계 등)은 빠졌다(패턴 4).
+    유형별 생성은 그대로 두고, 어떤 조건이 있는지만 먼저 알려 준다.
+    """
+    if not conditions:
+        return ""
+    lines = []
+    for c in conditions:
+        if c.get("status") == "NEEDS_CLARIFICATION":
+            lines.append(f"- {c['condition_id']} ({c['requirement_id']}, 정책 확인 필요 — TC로 기대결과를 정하지 말 것): {c['purpose']}")
+        else:
+            oracle = f" / 확인: {c['oracle']}" if c.get("oracle") else ""
+            lines.append(f"- {c['condition_id']} ({c['requirement_id']}): {c['purpose']}{oracle}")
+    return (
+        "\n\n[테스트 조건 목록 — TC 작성 전에 요구사항에서 먼저 뽑은 검증 조건]\n" + "\n".join(lines)
+        + "\n- 이 유형 관점에서 검증할 조건은 TC로 작성하고, 그 TC의 condition_refs에 조건 번호를 적으세요(예: [\"COND-REQ-2-L1\"])."
+          " 조건 번호는 그 TC의 requirement_refs에 있는 요구사항 소속이어야 합니다."
+        + "\n- 이미 작성된 TC가 다룬 조건은 다시 쓰지 마세요. 이 유형과 맞지 않는 조건은 다음 유형에서 다룹니다."
+        + "\n- 목록에 없는 조건을 새로 지어내지 마세요. 목록 밖 TC가 꼭 필요하면 condition_refs를 빈 배열로 두세요."
+    )
+
+
 def _existing_tc_block(existing: list | None, max_chars: int = 140) -> str:
     """앞 유형에서 이미 만든 TC를 다음 유형 프롬프트에 넣을 목록 문자열로 만든다.
 
@@ -327,7 +352,11 @@ def _existing_tc_block(existing: list | None, max_chars: int = 140) -> str:
     for tc in existing:
         scenario = (tc.get("테스트시나리오") or "").strip()
         expected = (tc.get("기대결과") or "").strip()
-        cases = ",".join(tc.get("spec_case_refs") or []) if isinstance(tc.get("spec_case_refs"), list) else ""
+        refs = []
+        for field in ("condition_refs", "spec_case_refs"):
+            if isinstance(tc.get(field), list):
+                refs.extend(tc[field])
+        cases = ",".join(refs)
         line = f"- [{tc.get('테스트유형', '')}]{f' ({cases})' if cases else ''} {scenario} → {expected}"
         if len(line) > max_chars:
             line = line[:max_chars - 1] + "…"
@@ -343,9 +372,10 @@ def _existing_tc_block(existing: list | None, max_chars: int = 140) -> str:
 
 def _call_tc_api(groq_client: Groq, issue: dict, augmented_spec: str, context: str,
                  test_type: str, count: int, start_idx: int, existing: list | None = None,
-                 spec_cases: list | None = None) -> list:
+                 spec_cases: list | None = None, conditions: list | None = None) -> list:
     """특정 테스트 유형의 TC를 생성합니다. existing = 앞 유형에서 이미 만든 TC(중복 방지용),
-    spec_cases = 원문 예외 케이스 목록(spec_parser.extract_spec_cases, 없으면 None)."""
+    spec_cases = 원문 예외 케이스 목록(spec_parser.extract_spec_cases, 없으면 None),
+    conditions = TC보다 먼저 설계한 테스트 조건 목록(Phase 1c, 없으면 None)."""
     type_guide = {
         "기능":     "정상적인 사용 흐름(Happy Path) — 기능이 올바르게 작동하는 시나리오",
         "예외처리": "오류 입력, 권한 없음, 서버 오류, 네트워크 오류 등 비정상 흐름",
@@ -375,6 +405,7 @@ def _call_tc_api(groq_client: Groq, issue: dict, augmented_spec: str, context: s
     context_block = f"\n\n[기획서/서비스 컨텍스트]\n{context}" if context else ""
     existing_block = _existing_tc_block(existing)
     source_block = _source_block(issue, spec_cases)
+    condition_block = _condition_block(conditions)
 
     prompt = f"""다음 티켓에 대해 [{test_type}] 유형 TC를 작성하세요.
 
@@ -390,7 +421,7 @@ def _call_tc_api(groq_client: Groq, issue: dict, augmented_spec: str, context: s
 티켓 키: {issue['key']} | 유형: {issue['issue_type']} | 제목: {issue['summary']}
 
 [요구사항]
-{augmented_spec}{source_block}{context_block}{existing_block}
+{augmented_spec}{source_block}{condition_block}{context_block}{existing_block}
 
 [작성 지침]
 - tc_id: 반드시 "TC_{{3자리}}" 형식 고정 (모듈 구분 없이), {start_idx:03d}번부터 시작
@@ -477,6 +508,7 @@ JSON 배열만 출력하세요. 마크다운 없이.
     "기대결과": "1. ...됨",
     "requirement_refs": ["REQ-2"],
     "spec_case_refs": [],
+    "condition_refs": [],
     "requirement_status": "OK/NEEDS_CLARIFICATION",
     "execution_type": "MANUAL/MANUAL_WITH_TOOL/API_OR_MOCK_REQUIRED/AUTOMATION_RECOMMENDED/ENVIRONMENT_SETUP_REQUIRED/NOT_EXECUTABLE/REQUIREMENT_CLARIFICATION",
     "required_tools": [],
@@ -664,6 +696,8 @@ def sanitize_tc(tc: dict, test_type: str, seq: int = None) -> dict:
 
     refs = tc.get("requirement_refs")
     tc["requirement_refs"] = [str(r).strip() for r in refs if str(r).strip()] if isinstance(refs, list) else []
+    cond_refs = tc.get("condition_refs")
+    tc["condition_refs"] = [str(r).strip() for r in cond_refs if str(r).strip()] if isinstance(cond_refs, list) else []
 
     # requirement_refs가 비어있으면 LLM이 뭐라 자평했든(설령 "OK"라 해도) 신뢰하지 않고 강제로
     # NEEDS_CLARIFICATION 처리한다 — "근거 없음"과 "OK"는 동시에 참일 수 없는 자기모순이기 때문.
@@ -799,8 +833,9 @@ def apply_req_source_check(tc_list: list, unverified_req_ids: set) -> list:
 
 
 def generate_test_cases(groq_client: Groq, issue: dict, augmented_spec: str, context: str = "",
-                        spec_cases: list | None = None) -> list:
-    """스펙 복잡도 분석 후 유형별로 TC를 생성합니다. spec_cases가 있으면 TC 단계에 넘기고 인용을 검증합니다."""
+                        spec_cases: list | None = None, conditions: list | None = None) -> list:
+    """스펙 복잡도 분석 후 유형별로 TC를 생성합니다. spec_cases가 있으면 TC 단계에 넘기고 인용을 검증합니다.
+    conditions가 있으면(Phase 1c, 조건 선설계) 유형별 TC 프롬프트마다 조건 목록을 넣습니다."""
     print(f"  스펙 분석 중 (TC 플랜 결정)...")
     with llm_stage("plan"):
         plan = analyze_spec_for_plan(groq_client, issue, augmented_spec, context)
@@ -816,7 +851,7 @@ def generate_test_cases(groq_client: Groq, issue: dict, augmented_spec: str, con
         try:
             with llm_stage(f"tc:{test_type}"):
                 batch = _call_tc_api(groq_client, issue, augmented_spec, context, test_type, count, idx, existing=all_tcs,
-                                     spec_cases=spec_cases)
+                                     spec_cases=spec_cases, conditions=conditions)
         except DailyTokenLimitError as e:
             print(f"    [일일 한도 초과] {e}")
             print(f"    지금까지 생성된 {len(all_tcs)}개 TC로 저장합니다.")
