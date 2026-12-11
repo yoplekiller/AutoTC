@@ -21,13 +21,23 @@ from groq import Groq
 
 from schemas import make_test_condition
 from utils import rate_limit_wait_seconds
+from llm_usage import llm_stage
 
 MODEL = "openai/gpt-oss-120b"
 MAX_CONDITIONS_PER_REQUIREMENT = 6
+# 2026-12-11: 요구사항을 한 번에 다 넣으면 응답이 출력 상한에서 잘린다(OMIP-02 확정 REQ 32개 → 2,496/2,500 토큰에서
+# JSON이 끊겨 파싱 실패, 조건 설계 전체가 폴백). 묶음으로 나눠 부르고, 묶음별로 실패해도 나머지는 살린다.
+REFINE_BATCH_SIZE = 6
+REFINE_MAX_TOKENS = 4000
 
 
-def _chat_json(groq_client: Groq, system: str, prompt: str, max_tokens: int) -> dict | None:
+def _chat_json(groq_client: Groq, system: str, prompt: str, max_tokens: int, stage: str = "condition") -> dict | None:
     """JSON 응답 1회 호출. 분당 Rate Limit만 재시도하고, 그 외 실패는 None(=폴백 신호)으로 돌려준다."""
+    with llm_stage(stage):
+        return _chat_json_inner(groq_client, system, prompt, max_tokens)
+
+
+def _chat_json_inner(groq_client: Groq, system: str, prompt: str, max_tokens: int) -> dict | None:
     for attempt in range(3):
         try:
             response = groq_client.chat.completions.create(
@@ -86,7 +96,20 @@ def refine_conditions_with_llm(groq_client: Groq, requirements: list, conditions
         return conditions
 
     req_text = {r["requirement_id"]: r["original_text"] for r in requirements}
-    req_block = "\n".join(f"- {c['requirement_id']}: {req_text[c['requirement_id']]}" for c in targets)
+    planned: dict = {}
+    for start in range(0, len(targets), REFINE_BATCH_SIZE):
+        batch = targets[start:start + REFINE_BATCH_SIZE]
+        result = _refine_batch(groq_client, batch, req_text)
+        if result:
+            planned.update(result)
+    if not planned:
+        return conditions
+    return _apply_refined(conditions, targets, planned)
+
+
+def _refine_batch(groq_client: Groq, batch: list, req_text: dict) -> dict | None:
+    """요구사항 묶음 1개에 대한 조건 분할 호출. 실패하면 None(이 묶음만 폴백)."""
+    req_block = "\n".join(f"- {c['requirement_id']}: {req_text[c['requirement_id']]}" for c in batch)
 
     prompt = f"""아래 요구사항 각각을 서로 독립적으로 검증 가능한 테스트 조건으로 분할하세요.
 
@@ -106,17 +129,19 @@ input_partition/initial_state/event는 해당 없으면 null."""
 
     data = _chat_json(
         groq_client,
+        stage="condition:refine",
         system=(
             "당신은 경력 10년차 시니어 QA 엔지니어입니다. 요구사항을 테스트 조건(Test Condition)으로 분할합니다. "
             "요구사항 원문에 근거 없는 조건은 절대 만들지 않습니다. JSON만 출력하세요."
         ),
         prompt=prompt,
-        max_tokens=2500,
+        max_tokens=REFINE_MAX_TOKENS,
     )
     planned = (data or {}).get("conditions")
-    if not isinstance(planned, dict):
-        return conditions
+    return planned if isinstance(planned, dict) else None
 
+
+def _apply_refined(conditions: list, targets: list, planned: dict) -> list:
     replacements = {}
     for target in targets:
         req_id = target["requirement_id"]
@@ -197,6 +222,7 @@ def assign_test_cases_with_llm(groq_client: Groq, conditions: list, tc_list: lis
 
     data = _chat_json(
         groq_client,
+        stage="condition:assign",
         system="당신은 QA 리드입니다. TC와 테스트 조건의 추적성을 매핑합니다. 근거가 약하면 null로 둡니다. JSON만 출력하세요.",
         prompt=prompt,
         max_tokens=1500,
@@ -213,6 +239,19 @@ def assign_test_cases_with_llm(groq_client: Groq, conditions: list, tc_list: lis
             continue
         if req_of_condition[condition_id] in refs_of_tc[tc_id]:
             assignments[tc_id] = condition_id
+    return assignments
+
+
+def assign_uncited_test_cases(groq_client: Groq, conditions: list, tc_list: list, cited: dict) -> dict:
+    """조건 선설계(Phase 1c) 후: TC가 직접 인용한 매핑(cited)은 그대로 쓰고, 인용 없는 TC만 사후 매핑 호출에 넘긴다.
+
+    모든 TC가 유효한 조건을 인용했으면 LLM을 부르지 않는다(호출 1회 절약).
+    """
+    uncited = [tc for tc in tc_list if tc.get("tc_id") not in cited]
+    assignments = dict(cited)
+    if uncited:
+        for tc_id, condition_id in assign_test_cases_with_llm(groq_client, conditions, uncited).items():
+            assignments.setdefault(tc_id, condition_id)
     return assignments
 
 

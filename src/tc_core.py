@@ -18,6 +18,9 @@ from groq import Groq
 from dotenv import load_dotenv
 from utils import rate_limit_wait_seconds
 from traceability import find_unverified_requirements
+from llm_usage import llm_stage
+from spec_coverage import verify_spec_case_refs
+from spec_parser import extract_numbers
 
 load_dotenv()
 
@@ -215,6 +218,11 @@ def _sanitize_text(value):
 
 def augment_ticket_spec(groq_client: Groq, issue: dict, context: str = "") -> str:
     """부실한 티켓 설명을 AI로 보완해 테스트 관점 요구사항을 추론합니다."""
+    with llm_stage("augment"):
+        return _augment_ticket_spec(groq_client, issue, context)
+
+
+def _augment_ticket_spec(groq_client: Groq, issue: dict, context: str = "") -> str:
     context_section = f"\n\n[서비스 컨텍스트]\n{context}" if context else ""
 
     response = None
@@ -242,8 +250,8 @@ def augment_ticket_spec(groq_client: Groq, issue: dict, context: str = "") -> st
 
 다음 항목을 간결하게 작성하세요:
 1. 기능 목적
-2. 주요 기능 요구사항 (3~5개). 각 항목 맨 앞에 "REQ-1.", "REQ-2." 형식으로 고유 번호를 매길 것 (이 번호는 뒤에서 TC가 근거로 인용함)
-3. 예외/비정상 케이스 (2~3개). 각 항목 맨 앞에 이어서 "REQ-4.", "REQ-5." 형식으로 번호를 계속 매길 것
+2. 주요 기능 요구사항 (티켓 설명에 있는 만큼 빠짐없이 — 개수를 줄이거나 채우려고 지어내지 말 것). 각 항목 맨 앞에 "REQ-1.", "REQ-2." 형식으로 고유 번호를 매길 것 (이 번호는 뒤에서 TC가 근거로 인용함)
+3. 예외/비정상 케이스 (티켓 설명에 적힌 것을 빠짐없이 — 개수를 줄이거나 지어내지 말 것). 각 항목 맨 앞에 이어서 "REQ-4.", "REQ-5." 형식으로 번호를 계속 매길 것
 4. 보안·권한 고려사항 (티켓 설명에 보안·권한·인증 언급이 있을 때만). 있다면 이어서 REQ 번호를 매길 것. 없으면 "해당 없음"
 
 [REQ 근거 표시 — 모든 REQ 항목에 필수]
@@ -280,6 +288,57 @@ def augment_ticket_spec(groq_client: Groq, issue: dict, context: str = "") -> st
 
 # ── Groq: TC 생성 (단일 유형) ────────────────────────────────────────
 
+def _source_block(issue: dict, spec_cases: list | None) -> str:
+    """TC 단계에 원문과 원문 예외 케이스 목록을 넣는다.
+
+    2026-12-10 (Phase 1b, B2): TC 단계는 LLM이 요약한 요구사항만 보고 원문을 못 봤다. 요약이
+    예외 케이스 12~19개를 REQ 6~9개로 줄이면 빠진 케이스는 TC가 될 수 없었다(예외 케이스 커버 60%).
+    """
+    description = (issue.get("description") or "").strip()
+    block = f"\n\n[기획서/티켓 원문 — 요약에 없거나 다르게 적힌 내용은 이 원문이 기준]\n{description}" if description else ""
+    if spec_cases:
+        lines = []
+        for case in spec_cases:
+            if case["status"] == "OPEN_QUESTION":
+                lines.append(f"- {case['case_id']} (처리 방식 확인 필요 — TC로 기대결과를 정하지 말 것): {case['text']}")
+            else:
+                lines.append(f"- {case['case_id']}: {case['text']}")
+        block += (
+            "\n\n[기획서 예외 케이스 목록 — 원문에서 그대로 뽑음]\n" + "\n".join(lines)
+            + "\n- 이 유형 관점에서 검증할 케이스는 빠짐없이 TC로 작성하고, 그 TC의 spec_case_refs에 케이스 번호를 적으세요(예: [\"EXC-3\"])."
+              " 이미 작성된 TC가 다룬 케이스는 다시 쓰지 마세요."
+            + "\n- 케이스의 숫자·문구는 원문 그대로 쓰세요. 오류 문구가 적혀 있으면 기대결과에 그 문구를 따옴표째 그대로 쓰고"
+              " \"오류 문구가 노출됨\"처럼 뭉개지 마세요 — spec_case_refs를 단 TC는 코드가 원문 문구·숫자와 대조합니다."
+            + "\n- 예외 케이스와 관계없는 TC는 spec_case_refs를 빈 배열로 두세요."
+        )
+    return block
+
+
+def _condition_block(conditions: list | None) -> str:
+    """TC보다 먼저 설계한 테스트 조건 목록을 유형별 TC 프롬프트에 넣는다 (2026-12-11, Phase 1c).
+
+    조건 설계는 원래 TC를 다 만든 뒤 추적성 계산용으로만 돌았다 — TC 단계는 "무엇을 검증할지" 목록 없이
+    유형 이름만 보고 썼고, 그 결과 쉬운 케이스는 겹치고 핵심 정책(OMIP-02 복장 경계 등)은 빠졌다(패턴 4).
+    유형별 생성은 그대로 두고, 어떤 조건이 있는지만 먼저 알려 준다.
+    """
+    if not conditions:
+        return ""
+    lines = []
+    for c in conditions:
+        if c.get("status") == "NEEDS_CLARIFICATION":
+            lines.append(f"- {c['condition_id']} ({c['requirement_id']}, 정책 확인 필요 — TC로 기대결과를 정하지 말 것): {c['purpose']}")
+        else:
+            oracle = f" / 확인: {c['oracle']}" if c.get("oracle") else ""
+            lines.append(f"- {c['condition_id']} ({c['requirement_id']}): {c['purpose']}{oracle}")
+    return (
+        "\n\n[테스트 조건 목록 — TC 작성 전에 요구사항에서 먼저 뽑은 검증 조건]\n" + "\n".join(lines)
+        + "\n- 이 유형 관점에서 검증할 조건은 TC로 작성하고, 그 TC의 condition_refs에 조건 번호를 적으세요(예: [\"COND-REQ-2-L1\"])."
+          " 조건 번호는 그 TC의 requirement_refs에 있는 요구사항 소속이어야 합니다."
+        + "\n- 이미 작성된 TC가 다룬 조건은 다시 쓰지 마세요. 이 유형과 맞지 않는 조건은 다음 유형에서 다룹니다."
+        + "\n- 목록에 없는 조건을 새로 지어내지 마세요. 목록 밖 TC가 꼭 필요하면 condition_refs를 빈 배열로 두세요."
+    )
+
+
 def _existing_tc_block(existing: list | None, max_chars: int = 140) -> str:
     """앞 유형에서 이미 만든 TC를 다음 유형 프롬프트에 넣을 목록 문자열로 만든다.
 
@@ -293,7 +352,12 @@ def _existing_tc_block(existing: list | None, max_chars: int = 140) -> str:
     for tc in existing:
         scenario = (tc.get("테스트시나리오") or "").strip()
         expected = (tc.get("기대결과") or "").strip()
-        line = f"- [{tc.get('테스트유형', '')}] {scenario} → {expected}"
+        refs = []
+        for field in ("condition_refs", "spec_case_refs"):
+            if isinstance(tc.get(field), list):
+                refs.extend(tc[field])
+        cases = ",".join(refs)
+        line = f"- [{tc.get('테스트유형', '')}]{f' ({cases})' if cases else ''} {scenario} → {expected}"
         if len(line) > max_chars:
             line = line[:max_chars - 1] + "…"
         lines.append(line)
@@ -307,8 +371,11 @@ def _existing_tc_block(existing: list | None, max_chars: int = 140) -> str:
 
 
 def _call_tc_api(groq_client: Groq, issue: dict, augmented_spec: str, context: str,
-                 test_type: str, count: int, start_idx: int, existing: list | None = None) -> list:
-    """특정 테스트 유형의 TC를 생성합니다. existing = 앞 유형에서 이미 만든 TC(중복 방지용)."""
+                 test_type: str, count: int, start_idx: int, existing: list | None = None,
+                 spec_cases: list | None = None, conditions: list | None = None) -> list:
+    """특정 테스트 유형의 TC를 생성합니다. existing = 앞 유형에서 이미 만든 TC(중복 방지용),
+    spec_cases = 원문 예외 케이스 목록(spec_parser.extract_spec_cases, 없으면 None),
+    conditions = TC보다 먼저 설계한 테스트 조건 목록(Phase 1c, 없으면 None)."""
     type_guide = {
         "기능":     "정상적인 사용 흐름(Happy Path) — 기능이 올바르게 작동하는 시나리오",
         "예외처리": "오류 입력, 권한 없음, 서버 오류, 네트워크 오류 등 비정상 흐름",
@@ -337,6 +404,8 @@ def _call_tc_api(groq_client: Groq, issue: dict, augmented_spec: str, context: s
     }
     context_block = f"\n\n[기획서/서비스 컨텍스트]\n{context}" if context else ""
     existing_block = _existing_tc_block(existing)
+    source_block = _source_block(issue, spec_cases)
+    condition_block = _condition_block(conditions)
 
     prompt = f"""다음 티켓에 대해 [{test_type}] 유형 TC를 작성하세요.
 
@@ -352,7 +421,7 @@ def _call_tc_api(groq_client: Groq, issue: dict, augmented_spec: str, context: s
 티켓 키: {issue['key']} | 유형: {issue['issue_type']} | 제목: {issue['summary']}
 
 [요구사항]
-{augmented_spec}{context_block}{existing_block}
+{augmented_spec}{source_block}{condition_block}{context_block}{existing_block}
 
 [작성 지침]
 - tc_id: 반드시 "TC_{{3자리}}" 형식 고정 (모듈 구분 없이), {start_idx:03d}번부터 시작
@@ -438,6 +507,8 @@ JSON 배열만 출력하세요. 마크다운 없이.
     "테스트단계": "1. ...\\n2. ...\\n3. ...",
     "기대결과": "1. ...됨",
     "requirement_refs": ["REQ-2"],
+    "spec_case_refs": [],
+    "condition_refs": [],
     "requirement_status": "OK/NEEDS_CLARIFICATION",
     "execution_type": "MANUAL/MANUAL_WITH_TOOL/API_OR_MOCK_REQUIRED/AUTOMATION_RECOMMENDED/ENVIRONMENT_SETUP_REQUIRED/NOT_EXECUTABLE/REQUIREMENT_CLARIFICATION",
     "required_tools": [],
@@ -625,6 +696,8 @@ def sanitize_tc(tc: dict, test_type: str, seq: int = None) -> dict:
 
     refs = tc.get("requirement_refs")
     tc["requirement_refs"] = [str(r).strip() for r in refs if str(r).strip()] if isinstance(refs, list) else []
+    cond_refs = tc.get("condition_refs")
+    tc["condition_refs"] = [str(r).strip() for r in cond_refs if str(r).strip()] if isinstance(cond_refs, list) else []
 
     # requirement_refs가 비어있으면 LLM이 뭐라 자평했든(설령 "OK"라 해도) 신뢰하지 않고 강제로
     # NEEDS_CLARIFICATION 처리한다 — "근거 없음"과 "OK"는 동시에 참일 수 없는 자기모순이기 때문.
@@ -689,6 +762,24 @@ def filter_tc_list(tc_list: list) -> list:
     return valid
 
 
+def _distinct_spec_cases(tc: dict, other: dict) -> bool:
+    """두 TC가 서로 다른 기획서 예외 케이스를 검증하면 문장이 비슷해도 중복이 아니다 (2026-12-10, Phase 1b).
+
+    4개 측정에서 "평균 23.0℃ → HOT"과 "28.0℃ → VERY_HOT", "기온차 8℃ 노출"과 "7.9℃ 미노출"처럼
+    값만 다른 경계 TC가 유사도 0.82를 넘어 중복 후보로 찍혔다(9건 중 9건 오탐). 2026-09-09 경계값 TC가
+    함께 지워지던 문제와 같은 원인 — 인용한 케이스가 다르거나, 같은 케이스라도 입력 숫자가 다르면 구분한다.
+    """
+    refs_a = tc.get("spec_case_refs") if isinstance(tc.get("spec_case_refs"), list) else []
+    refs_b = other.get("spec_case_refs") if isinstance(other.get("spec_case_refs"), list) else []
+    if not refs_a and not refs_b:
+        return False
+    if set(refs_a) != set(refs_b):
+        return True
+    def _input_numbers(t):
+        return set(extract_numbers(" ".join(str(t.get(f, "")) for f in ("사전조건", "테스트단계"))))
+    return _input_numbers(tc) != _input_numbers(other)
+
+
 def dedupe_tc_list(tc_list: list, threshold: float = 0.82) -> list:
     """테스트 목적(시나리오+기대결과) 문장이 서로 유사한 TC를 찾아 표시합니다 (물리 삭제하지 않음).
 
@@ -706,7 +797,8 @@ def dedupe_tc_list(tc_list: list, threshold: float = 0.82) -> list:
         expected = (tc.get("기대결과") or "").strip()
         signature = f"{scenario} {expected}"
         match = next(
-            (orig_tc for sig, orig_tc in originals if SequenceMatcher(None, signature, sig).ratio() >= threshold),
+            (orig_tc for sig, orig_tc in originals
+             if SequenceMatcher(None, signature, sig).ratio() >= threshold and not _distinct_spec_cases(tc, orig_tc)),
             None,
         )
         if match is not None:
@@ -740,10 +832,13 @@ def apply_req_source_check(tc_list: list, unverified_req_ids: set) -> list:
     return tc_list
 
 
-def generate_test_cases(groq_client: Groq, issue: dict, augmented_spec: str, context: str = "") -> list:
-    """스펙 복잡도 분석 후 유형별로 TC를 생성합니다."""
+def generate_test_cases(groq_client: Groq, issue: dict, augmented_spec: str, context: str = "",
+                        spec_cases: list | None = None, conditions: list | None = None) -> list:
+    """스펙 복잡도 분석 후 유형별로 TC를 생성합니다. spec_cases가 있으면 TC 단계에 넘기고 인용을 검증합니다.
+    conditions가 있으면(Phase 1c, 조건 선설계) 유형별 TC 프롬프트마다 조건 목록을 넣습니다."""
     print(f"  스펙 분석 중 (TC 플랜 결정)...")
-    plan = analyze_spec_for_plan(groq_client, issue, augmented_spec, context)
+    with llm_stage("plan"):
+        plan = analyze_spec_for_plan(groq_client, issue, augmented_spec, context)
     total = sum(n for _, n in plan)
     plan_str = " + ".join([f"{t} {n}개" for t, n in plan])
     print(f"  플랜 확정: {plan_str} = 총 {total}개")
@@ -754,7 +849,9 @@ def generate_test_cases(groq_client: Groq, issue: dict, augmented_spec: str, con
     for test_type, count in plan:
         print(f"    [{test_type}] {count}개 생성 중...")
         try:
-            batch = _call_tc_api(groq_client, issue, augmented_spec, context, test_type, count, idx, existing=all_tcs)
+            with llm_stage(f"tc:{test_type}"):
+                batch = _call_tc_api(groq_client, issue, augmented_spec, context, test_type, count, idx, existing=all_tcs,
+                                     spec_cases=spec_cases, conditions=conditions)
         except DailyTokenLimitError as e:
             print(f"    [일일 한도 초과] {e}")
             print(f"    지금까지 생성된 {len(all_tcs)}개 TC로 저장합니다.")
@@ -768,4 +865,5 @@ def generate_test_cases(groq_client: Groq, issue: dict, augmented_spec: str, con
     unverified = find_unverified_requirements(augmented_spec, issue.get("description", ""))
     if unverified:
         print(f"  [근거 확인 안 됨] 원문 인용이 없거나 원문에 없는 REQ: {', '.join(sorted(unverified, key=lambda r: int(r.split('-')[1])))}")
-    return apply_req_source_check(all_tcs, unverified)
+    all_tcs = apply_req_source_check(all_tcs, unverified)
+    return verify_spec_case_refs(all_tcs, spec_cases or [])

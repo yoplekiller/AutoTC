@@ -78,6 +78,13 @@
 
 | 날짜 | 내용 | 위치 |
 |---|---|---|
+| 2026-12-11 | **Phase 1b 10개 측정 완료**(나머지 6개 추가, Claude 채점·1회): 사용 91%→97%, 삭제 1%→0.5%, 예외 케이스 커버 60%→93%, 경계 29→34/35, 공백 15/21 그대로, 807→1,331원. README·docs/eval 반영 | `feat/phase1-foundation`, `docs/eval/2026-12-11_source-and-cases.md` |
+| 2026-12-11 | Phase 1c 측정(OMIP-02 1회, Claude 채점): 1b 대비 사용 22/0/0→23/0/1, 예외 케이스 18→17/19, 비용 147→227원 → **기본 꺼짐, `--condition-first` 옵션화**. pytest 123 | `feat/phase1-foundation` |
+| 2026-12-11 | Phase 1c(측정 전): 조건 선설계 — 조건 설계를 TC 생성 앞으로 옮기고 유형별 TC 프롬프트에 조건 목록·`condition_refs` 인용 요구, 인용은 코드가 검증, 인용 없는 TC만 사후 매핑. 기획서 흐름만. OMIP-02 1차 측정에서 조건 분할 응답 잘림 버그(1b부터 있었음) 발견 → 6개씩 묶음 호출로 수정. pytest 122 | `feat/phase1-foundation`, `docs/changes/2026-12-11_condition-first-planning.md` |
+| 2026-12-10 | Phase 1b 4개 측정(Claude 채점·1회, 커버 낮은 4개): 사용 87%→98%, 예외 케이스 커버 51%→93%, 코드 지표 55/59가 수작업과 케이스 단위 일치, 528원(+77%). 중복 검사·문구 대조 오탐 2건 수정. pytest 113 | `feat/phase1-foundation` |
+| 2026-12-10 | Phase 1b(측정 전): TC 단계에 원문·`EXC-n` 목록 투입(B2), 보완 단계 REQ 개수 제한 해제, `spec_case_refs` 인용을 원문 문구·숫자로 검증(문구 불일치·확인 필요 케이스 → REVIEW), 결과 JSON `spec_case_coverage`. pytest 109 | `feat/phase1-foundation`, `docs/changes/2026-12-10_tc-stage-source-and-cases.md` |
+| 2026-12-10 | Phase 1a: 기획서 원문 예외 케이스·범위 밖 규칙 추출(`spec_parser.py`, 결과 JSON `spec_cases`·`out_of_scope`). 규칙만으로 커버 판정은 수작업과 기획서별 2~6개 어긋나 판정 대신 1b 인용 검증에 쓰기로. pytest 99 | `feat/phase1-foundation`, `docs/changes/2026-12-10_spec-cases-extraction.md` |
+| 2026-12-10 | Phase 1 기반: 호출별 시간·토큰·비용 기록(`llm_usage.py`, `config/pricing.toml`, 결과 JSON `usage`), LLM 없는 파이프라인 재생 테스트(`tests/fakes.py`), CI pytest 워크플로. TC 생성 동작 변경 없음. pytest 91 | `feat/phase1-foundation`, `docs/changes/2026-12-10_phase1-foundation.md` |
 | 2026-12-10 | REQ 원문 인용 요구 + 코드 대조(`find_unverified_requirements`, `apply_req_source_check`). 10개 측정(Claude 채점·1회): 사용 73%→91%, 삭제 15%→1%, 경계 25→29/35, 공백 11→15/21, 예외 케이스 커버 60%(첫 측정), 758초·807원. 측정 중 대조기 버그 3건 발견·수정(REQ 경계, 인용 안 따옴표, `\n`) | `fix/req-source-check`, `docs/changes/2026-12-10_req-source-check.md` |
 | 2026-12-10 | 중복 방지 수정 **10개 전체 재측정**(나머지 6개 추가, Claude 채점, 각 1회): 사용 52%→73%, 삭제 32%→15%, 중복 40→1, 경계값 24→25/35, 공백 11/21 동일. 남은 삭제 = 보안 창작 9·공백 지어냄 8 | `docs/dedupe-10-spec-eval` |
 | 2026-12-10 | 유형 간 중복 방지(앞 유형 TC 목록을 다음 유형 프롬프트에 전달) + 사전조건 예시의 '로그인되어 있음' 제거. 기획서 4개·각 1회(Claude 채점): 사용 38%→72%, 삭제 34%→13%, 중복 20→0, 로그인 전제 17→0, 경계값·공백 감지 동일. **10개 재측정 전** | `fix/tc-dedupe-across-types`, `docs/changes/2026-12-10_tc-dedupe-across-types.md` |

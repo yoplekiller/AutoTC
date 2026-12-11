@@ -43,7 +43,10 @@ from datetime import datetime
 
 from dotenv import load_dotenv
 from groq import Groq
-from llm import get_llm_client
+from llm import get_llm_client, model_name, provider_name
+from llm_usage import UsageTracker, load_pricing
+from spec_parser import extract_out_of_scope, extract_spec_cases
+from spec_coverage import compute_spec_case_coverage
 
 from src.generate_tc import (
     DailyTokenLimitError,
@@ -61,10 +64,12 @@ from src.generate_tickets_from_spec import (
     read_spec_from_confluence,
 )
 from src.traceability import (
-    parse_requirements, build_conditions, link_test_cases,
+    parse_requirements, build_conditions, link_test_cases, assignments_from_condition_refs,
     compute_coverage_report, is_generation_complete,
 )
-from src.llm_condition_planner import plan_conditions_with_llm
+from src.llm_condition_planner import (
+    refine_conditions_with_llm, assign_uncited_test_cases, plan_conditions_with_llm,
+)
 # src.generate_tc가 쓰는 것과 같은 모듈 객체(top-level 이름 tc_core)에서 가져와야 기록이 공유됨
 from tc_core import reset_raw_llm_log, get_raw_llm_log
 
@@ -92,16 +97,28 @@ def build_pseudo_issue(spec: str, key: str) -> dict:
     }
 
 
-def process_spec(groq_client: Groq, spec: str, key: str, context: str = "") -> dict:
-    """기획서 한 건을 처리해 generate_tc.py의 결과 아이템과 동일한 형태로 반환한다."""
+def process_spec(groq_client: Groq, spec: str, key: str, context: str = "", condition_first: bool = False) -> dict:
+    """기획서 한 건을 처리해 generate_tc.py의 결과 아이템과 동일한 형태로 반환한다.
+
+    condition_first=True(Phase 1c, --condition-first): 조건을 TC보다 먼저 설계해 TC 단계에 넣는다.
+    2026-12-11 OMIP-02 측정(1회)에서 1b 대비 품질 차이 없이 비용 +54%라 기본은 꺼 둔다.
+    """
     issue = build_pseudo_issue(spec, key)
     reset_raw_llm_log()
     print(f"  제목: {issue['summary']}")
     print("  요구사항 추론 중...")
     augmented_spec = augment_ticket_spec(groq_client, issue, context)
     print(f"  --- 요구사항 분석 ---\n{augmented_spec}\n  ---")
+    requirements = parse_requirements(augmented_spec, source_id=issue["key"], source_text=issue.get("description", ""))
+    conditions = None
+    if condition_first:
+        # 2026-12-11 Phase 1c: 조건을 TC보다 먼저 설계해 유형별 TC 단계에 넘긴다(기본은 TC 생성 뒤 추적성용으로만 설계).
+        conditions = refine_conditions_with_llm(groq_client, requirements, build_conditions(requirements))
+        print(f"  테스트 조건 선설계: {len(conditions)}개")
     print("  TC 생성 중...")
-    tc_list = generate_test_cases(groq_client, issue, augmented_spec, context)
+    spec_cases = extract_spec_cases(spec)  # 2026-12-10 Phase 1b: 원문 예외 케이스를 TC 단계에 넘김
+    tc_list = generate_test_cases(groq_client, issue, augmented_spec, context, spec_cases=spec_cases,
+                                  conditions=conditions)
     tc_list = filter_tc_list(tc_list)
     tc_list = dedupe_tc_list(tc_list)
     print(f"  생성된 TC: {len(tc_list)}개")
@@ -111,9 +128,14 @@ def process_spec(groq_client: Groq, spec: str, key: str, context: str = "") -> d
             f"[{tc.get('테스트유형', '-')}] [{tc.get('우선순위', '-')}] {tc.get('테스트시나리오', '')}"
         )
 
-    requirements = parse_requirements(augmented_spec, source_id=issue["key"], source_text=issue.get("description", ""))
-    conditions = build_conditions(requirements)
-    conditions, condition_assignments = plan_conditions_with_llm(groq_client, requirements, conditions, tc_list)
+    if condition_first:
+        cited = assignments_from_condition_refs(tc_list, conditions)
+        condition_assignments = assign_uncited_test_cases(groq_client, conditions, tc_list, cited)
+        print(f"  조건 인용: TC {len(cited)}/{len(tc_list)}개가 유효한 조건 번호를 직접 인용")
+    else:
+        conditions, condition_assignments = plan_conditions_with_llm(
+            groq_client, requirements, build_conditions(requirements), tc_list
+        )
     conditions, tc_list, invalid_references = link_test_cases(
         conditions, requirements, tc_list, condition_assignments=condition_assignments
     )
@@ -123,6 +145,9 @@ def process_spec(groq_client: Groq, spec: str, key: str, context: str = "") -> d
     if invalid_references:
         print(f"  [경고] 존재하지 않는 요구사항을 참조한 TC {len(invalid_references)}건: {invalid_references}")
     print(f"  Coverage: {coverage_report['by_status']}")
+    spec_case_coverage = compute_spec_case_coverage(spec_cases, tc_list)
+    if spec_cases:
+        print(f"  기획서 예외 케이스: {spec_case_coverage['by_status']} (인용 기준 {spec_case_coverage['coverage_ratio']})")
 
     return {
         "key": issue["key"],
@@ -133,6 +158,10 @@ def process_spec(groq_client: Groq, spec: str, key: str, context: str = "") -> d
         "requirements": requirements,
         "conditions": conditions,
         "coverage_report": coverage_report,
+        # 2026-12-10 Phase 1a: LLM 요약을 거치지 않은 원문 예외 케이스·범위 밖 목록(규칙 추출)
+        "spec_cases": spec_cases,
+        "spec_case_coverage": spec_case_coverage,
+        "out_of_scope": extract_out_of_scope(spec),
         "raw_llm": get_raw_llm_log(),
     }
 
@@ -146,6 +175,11 @@ def main():
     parser.add_argument("--space", default=None, help="Confluence 스페이스 키 (--confluence-title과 함께 사용, 기본: QATEST)")
     parser.add_argument("--context", default="", help="서비스 컨텍스트 이름 (예: kream, kurly)")
     parser.add_argument("--key", default=None, help="결과 식별용 키 (미지정 시 기획서 제목/파일명에서 자동 생성)")
+    parser.add_argument(
+        "--condition-first",
+        action="store_true",
+        help="테스트 조건을 TC보다 먼저 설계해 TC 단계에 넣음(Phase 1c, 실험용 — 기본 꺼짐, 비용 약 +50%%)",
+    )
     parser.add_argument(
         "--sheet",
         action="store_true",
@@ -182,13 +216,20 @@ def main():
     key = args.key or slugify(label_source)
     print(f"결과 식별 키: {key}")
 
-    groq_client = get_llm_client()
+    # 2026-12-10: 호출별 시간·토큰·비용을 결과 JSON의 "usage"에 남긴다(기존 키는 그대로).
+    groq_client = UsageTracker(get_llm_client())
 
     try:
-        result = process_spec(groq_client, spec, key, context)
+        result = process_spec(groq_client, spec, key, context, condition_first=args.condition_first)
     except DailyTokenLimitError as e:
         print(f"\n[일일 한도 초과] {e}")
         sys.exit(1)
+
+    result["usage"] = groq_client.report(provider_name(), model_name(), load_pricing())
+    _s = result["usage"]["summary"]
+    _krw = f", 약 {_s['cost_krw']}원" if _s["cost_krw"] is not None else ""
+    print(f"  LLM 사용량: 호출 {_s['calls']}회(실패 {_s['failed_calls']}), {_s['seconds']}초, "
+          f"입력 {_s['prompt_tokens']:,} / 출력 {_s['completion_tokens']:,} / 생각 {_s['thinking_tokens']:,} 토큰{_krw}")
 
     # url을 명시적으로 넣어야 save_excel/save_to_sheets가 Jira 링크 대신 이 링크를 쓴다.
     # 로컬 파일 입력이라 링크가 없으면 빈 문자열을 넣어서, 존재하지도 않는 Jira 티켓 링크가
