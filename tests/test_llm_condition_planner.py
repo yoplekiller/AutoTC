@@ -160,3 +160,40 @@ def test_link_rejects_assignment_to_condition_of_unreferenced_requirement():
 
     # REQ-2 조건 매핑은 거부되고, 기존 규칙(경계값 8 리터럴 매칭)으로 판정된다
     assert tcs[0]["condition_id"] == "COND-REQ-1-MIN"
+
+
+# ── 2026-12-11: 요구사항이 많으면 응답이 출력 상한에서 잘려 조건 설계 전체가 폴백되던 문제 ──
+# OMIP-02(확정 REQ 32개)에서 한 번에 요청 → 출력 2,496/2,500 토큰에서 JSON이 잘려 파싱 실패,
+# 1b·1c 측정 모두 조건 38개가 전부 '요구사항당 1개'로 남았다.
+
+def _many_requirements(n):
+    return [make_requirement(f"REQ-{i}", "S", f"요구사항 {i}번 동작이 수행된다") for i in range(1, n + 1)]
+
+
+def test_refine_splits_many_requirements_into_batches():
+    reqs = _many_requirements(10)
+    batch1 = {"conditions": {f"REQ-{i}": [{"purpose": f"{i}-a"}, {"purpose": f"{i}-b"}] for i in range(1, 7)}}
+    batch2 = {"conditions": {f"REQ-{i}": [{"purpose": f"{i}-a"}, {"purpose": f"{i}-b"}] for i in range(7, 11)}}
+    groq = FakeGroq(batch1, batch2)
+
+    conditions = refine_conditions_with_llm(groq, reqs, build_conditions(reqs))
+
+    assert len(groq.prompts) == 2
+    assert "REQ-6:" in groq.prompts[0] and "REQ-7:" not in groq.prompts[0]
+    assert "REQ-7:" in groq.prompts[1]
+    assert all(c["planning_status"] == "LLM_INFERRED" for c in conditions)
+    assert len(conditions) == 20
+
+
+def test_refine_failed_batch_keeps_other_batches():
+    reqs = _many_requirements(10)
+    batch2 = {"conditions": {f"REQ-{i}": [{"purpose": f"{i}-a"}, {"purpose": f"{i}-b"}] for i in range(7, 11)}}
+    groq = FakeGroq('{"conditions": {"REQ-1": [{"purpose": "잘린', batch2)
+
+    conditions = refine_conditions_with_llm(groq, reqs, build_conditions(reqs))
+
+    by_req = {}
+    for c in conditions:
+        by_req.setdefault(c["requirement_id"], []).append(c)
+    assert len(by_req["REQ-1"]) == 1 and by_req["REQ-1"][0]["planning_status"] == "CONDITION_PLANNING_UNRESOLVED"
+    assert len(by_req["REQ-7"]) == 2 and by_req["REQ-7"][0]["planning_status"] == "LLM_INFERRED"

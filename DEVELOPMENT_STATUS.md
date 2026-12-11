@@ -78,7 +78,7 @@
 
 | 날짜 | 내용 | 위치 |
 |---|---|---|
-| 2026-12-11 | Phase 1c(측정 전): 조건 선설계 — 조건 설계를 TC 생성 앞으로 옮기고 유형별 TC 프롬프트에 조건 목록·`condition_refs` 인용 요구, 인용은 코드가 검증, 인용 없는 TC만 사후 매핑. 기획서 흐름만. pytest 120 | `feat/phase1-foundation`, `docs/changes/2026-12-11_condition-first-planning.md` |
+| 2026-12-11 | Phase 1c(측정 전): 조건 선설계 — 조건 설계를 TC 생성 앞으로 옮기고 유형별 TC 프롬프트에 조건 목록·`condition_refs` 인용 요구, 인용은 코드가 검증, 인용 없는 TC만 사후 매핑. 기획서 흐름만. OMIP-02 1차 측정에서 조건 분할 응답 잘림 버그(1b부터 있었음) 발견 → 6개씩 묶음 호출로 수정. pytest 122 | `feat/phase1-foundation`, `docs/changes/2026-12-11_condition-first-planning.md` |
 | 2026-12-10 | Phase 1b 4개 측정(Claude 채점·1회, 커버 낮은 4개): 사용 87%→98%, 예외 케이스 커버 51%→93%, 코드 지표 55/59가 수작업과 케이스 단위 일치, 528원(+77%). 중복 검사·문구 대조 오탐 2건 수정. pytest 113 | `feat/phase1-foundation` |
 | 2026-12-10 | Phase 1b(측정 전): TC 단계에 원문·`EXC-n` 목록 투입(B2), 보완 단계 REQ 개수 제한 해제, `spec_case_refs` 인용을 원문 문구·숫자로 검증(문구 불일치·확인 필요 케이스 → REVIEW), 결과 JSON `spec_case_coverage`. pytest 109 | `feat/phase1-foundation`, `docs/changes/2026-12-10_tc-stage-source-and-cases.md` |
 | 2026-12-10 | Phase 1a: 기획서 원문 예외 케이스·범위 밖 규칙 추출(`spec_parser.py`, 결과 JSON `spec_cases`·`out_of_scope`). 규칙만으로 커버 판정은 수작업과 기획서별 2~6개 어긋나 판정 대신 1b 인용 검증에 쓰기로. pytest 99 | `feat/phase1-foundation`, `docs/changes/2026-12-10_spec-cases-extraction.md` |
