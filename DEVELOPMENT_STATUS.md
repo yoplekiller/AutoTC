@@ -78,6 +78,7 @@
 
 | 날짜 | 내용 | 위치 |
 |---|---|---|
+| 2026-12-11 | **Phase 1b 10개 측정 완료**(나머지 6개 추가, Claude 채점·1회): 사용 91%→97%, 삭제 1%→0.5%, 예외 케이스 커버 60%→93%, 경계 29→34/35, 공백 15/21 그대로, 807→1,331원. README·docs/eval 반영 | `feat/phase1-foundation`, `docs/eval/2026-12-11_source-and-cases.md` |
 | 2026-12-11 | Phase 1c 측정(OMIP-02 1회, Claude 채점): 1b 대비 사용 22/0/0→23/0/1, 예외 케이스 18→17/19, 비용 147→227원 → **기본 꺼짐, `--condition-first` 옵션화**. pytest 123 | `feat/phase1-foundation` |
 | 2026-12-11 | Phase 1c(측정 전): 조건 선설계 — 조건 설계를 TC 생성 앞으로 옮기고 유형별 TC 프롬프트에 조건 목록·`condition_refs` 인용 요구, 인용은 코드가 검증, 인용 없는 TC만 사후 매핑. 기획서 흐름만. OMIP-02 1차 측정에서 조건 분할 응답 잘림 버그(1b부터 있었음) 발견 → 6개씩 묶음 호출로 수정. pytest 122 | `feat/phase1-foundation`, `docs/changes/2026-12-11_condition-first-planning.md` |
 | 2026-12-10 | Phase 1b 4개 측정(Claude 채점·1회, 커버 낮은 4개): 사용 87%→98%, 예외 케이스 커버 51%→93%, 코드 지표 55/59가 수작업과 케이스 단위 일치, 528원(+77%). 중복 검사·문구 대조 오탐 2건 수정. pytest 113 | `feat/phase1-foundation` |
