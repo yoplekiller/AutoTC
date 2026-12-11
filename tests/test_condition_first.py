@@ -114,7 +114,7 @@ RESPONSES = {
 def _run():
     client = ReplayClient(RESPONSES)
     tracker = UsageTracker(client)
-    return client, tracker, process_spec(tracker, SPEC, "SPEC-1C")
+    return client, tracker, process_spec(tracker, SPEC, "SPEC-1C", condition_first=True)
 
 
 def test_conditions_are_planned_before_plan_and_tc_stages():
@@ -129,6 +129,16 @@ def test_tc_prompts_include_planned_conditions():
     client, _, _ = _run()
     tc_prompts = [r["messages"][-1]["content"] for r in client.requests if r["stage"].startswith("tc:")]
     assert tc_prompts and all("COND-REQ-1-L1" in p and "COND-REQ-2-L1" in p for p in tc_prompts)
+
+
+def test_condition_first_is_off_by_default():
+    client = ReplayClient(RESPONSES)
+    tracker = UsageTracker(client)
+    process_spec(tracker, SPEC, "SPEC-1C")
+    stages = [c["stage"] for c in tracker.calls]
+    assert stages[:2] == ["augment", "plan"]
+    tc_prompts = [r["messages"][-1]["content"] for r in client.requests if r["stage"].startswith("tc:")]
+    assert all("테스트 조건 목록" not in p for p in tc_prompts)
 
 
 def test_cited_conditions_are_linked_and_covered():

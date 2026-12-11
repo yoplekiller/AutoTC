@@ -67,7 +67,9 @@ from src.traceability import (
     parse_requirements, build_conditions, link_test_cases, assignments_from_condition_refs,
     compute_coverage_report, is_generation_complete,
 )
-from src.llm_condition_planner import refine_conditions_with_llm, assign_uncited_test_cases
+from src.llm_condition_planner import (
+    refine_conditions_with_llm, assign_uncited_test_cases, plan_conditions_with_llm,
+)
 # src.generate_tc가 쓰는 것과 같은 모듈 객체(top-level 이름 tc_core)에서 가져와야 기록이 공유됨
 from tc_core import reset_raw_llm_log, get_raw_llm_log
 
@@ -95,18 +97,24 @@ def build_pseudo_issue(spec: str, key: str) -> dict:
     }
 
 
-def process_spec(groq_client: Groq, spec: str, key: str, context: str = "") -> dict:
-    """기획서 한 건을 처리해 generate_tc.py의 결과 아이템과 동일한 형태로 반환한다."""
+def process_spec(groq_client: Groq, spec: str, key: str, context: str = "", condition_first: bool = False) -> dict:
+    """기획서 한 건을 처리해 generate_tc.py의 결과 아이템과 동일한 형태로 반환한다.
+
+    condition_first=True(Phase 1c, --condition-first): 조건을 TC보다 먼저 설계해 TC 단계에 넣는다.
+    2026-12-11 OMIP-02 측정(1회)에서 1b 대비 품질 차이 없이 비용 +54%라 기본은 꺼 둔다.
+    """
     issue = build_pseudo_issue(spec, key)
     reset_raw_llm_log()
     print(f"  제목: {issue['summary']}")
     print("  요구사항 추론 중...")
     augmented_spec = augment_ticket_spec(groq_client, issue, context)
     print(f"  --- 요구사항 분석 ---\n{augmented_spec}\n  ---")
-    # 2026-12-11 Phase 1c: 조건을 TC보다 먼저 설계해 유형별 TC 단계에 넘긴다(전엔 TC 생성 뒤 추적성용으로만 설계).
     requirements = parse_requirements(augmented_spec, source_id=issue["key"], source_text=issue.get("description", ""))
-    conditions = refine_conditions_with_llm(groq_client, requirements, build_conditions(requirements))
-    print(f"  테스트 조건 선설계: {len(conditions)}개")
+    conditions = None
+    if condition_first:
+        # 2026-12-11 Phase 1c: 조건을 TC보다 먼저 설계해 유형별 TC 단계에 넘긴다(기본은 TC 생성 뒤 추적성용으로만 설계).
+        conditions = refine_conditions_with_llm(groq_client, requirements, build_conditions(requirements))
+        print(f"  테스트 조건 선설계: {len(conditions)}개")
     print("  TC 생성 중...")
     spec_cases = extract_spec_cases(spec)  # 2026-12-10 Phase 1b: 원문 예외 케이스를 TC 단계에 넘김
     tc_list = generate_test_cases(groq_client, issue, augmented_spec, context, spec_cases=spec_cases,
@@ -120,9 +128,14 @@ def process_spec(groq_client: Groq, spec: str, key: str, context: str = "") -> d
             f"[{tc.get('테스트유형', '-')}] [{tc.get('우선순위', '-')}] {tc.get('테스트시나리오', '')}"
         )
 
-    cited = assignments_from_condition_refs(tc_list, conditions)
-    condition_assignments = assign_uncited_test_cases(groq_client, conditions, tc_list, cited)
-    print(f"  조건 인용: TC {len(cited)}/{len(tc_list)}개가 유효한 조건 번호를 직접 인용")
+    if condition_first:
+        cited = assignments_from_condition_refs(tc_list, conditions)
+        condition_assignments = assign_uncited_test_cases(groq_client, conditions, tc_list, cited)
+        print(f"  조건 인용: TC {len(cited)}/{len(tc_list)}개가 유효한 조건 번호를 직접 인용")
+    else:
+        conditions, condition_assignments = plan_conditions_with_llm(
+            groq_client, requirements, build_conditions(requirements), tc_list
+        )
     conditions, tc_list, invalid_references = link_test_cases(
         conditions, requirements, tc_list, condition_assignments=condition_assignments
     )
@@ -163,6 +176,11 @@ def main():
     parser.add_argument("--context", default="", help="서비스 컨텍스트 이름 (예: kream, kurly)")
     parser.add_argument("--key", default=None, help="결과 식별용 키 (미지정 시 기획서 제목/파일명에서 자동 생성)")
     parser.add_argument(
+        "--condition-first",
+        action="store_true",
+        help="테스트 조건을 TC보다 먼저 설계해 TC 단계에 넣음(Phase 1c, 실험용 — 기본 꺼짐, 비용 약 +50%%)",
+    )
+    parser.add_argument(
         "--sheet",
         action="store_true",
         help="로컬 저장과 별개로, SPREADSHEET_ID 환경변수의 구글 시트에도 결과를 새 탭으로 저장 (기본: 안 함)",
@@ -202,7 +220,7 @@ def main():
     groq_client = UsageTracker(get_llm_client())
 
     try:
-        result = process_spec(groq_client, spec, key, context)
+        result = process_spec(groq_client, spec, key, context, condition_first=args.condition_first)
     except DailyTokenLimitError as e:
         print(f"\n[일일 한도 초과] {e}")
         sys.exit(1)
