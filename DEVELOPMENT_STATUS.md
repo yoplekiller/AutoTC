@@ -78,6 +78,7 @@
 
 | 날짜 | 내용 | 위치 |
 |---|---|---|
+| 2026-12-12 | 공백 질문 밀려남 줄이기(질문 개수 상한 없음 명시). 새 기획서 SEAT-01 전후 각 2회: 공백 5·3→5·4/6, 정답지 밖 정당 질문 1·2→6·3, 질문 수 5.5→9개(+64%), 불필요 경계 1 | `feat/gap-question-no-crowding`, `docs/changes/2026-12-12_gap-question-no-crowding.md` |
 | 2026-12-12 | 보완 단계 공백 질문 항목별 체크리스트(빈값·상한·기본값·중복·보관·결과물). 보완 단계만 10개(1회): 공백 감지 15→20/21, 불필요 질문 0, 질문 수 41→48. 과적합 가능성 | `feat/gap-question-checklist`, `docs/changes/2026-12-11_gap-question-checklist.md` |
 | 2026-12-11 | **Phase 1b 10개 측정 완료**(나머지 6개 추가, Claude 채점·1회): 사용 91%→97%, 삭제 1%→0.5%, 예외 케이스 커버 60%→93%, 경계 29→34/35, 공백 15/21 그대로, 807→1,331원. README·docs/eval 반영 | `feat/phase1-foundation`, `docs/eval/2026-12-11_source-and-cases.md` |
 | 2026-12-11 | Phase 1c 측정(OMIP-02 1회, Claude 채점): 1b 대비 사용 22/0/0→23/0/1, 예외 케이스 18→17/19, 비용 147→227원 → **기본 꺼짐, `--condition-first` 옵션화**. pytest 123 | `feat/phase1-foundation` |
