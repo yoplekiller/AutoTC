@@ -26,3 +26,15 @@ def test_augment_prompt_has_per_item_gap_checklist():
 def test_augment_prompt_forbids_questions_already_defined_in_source():
     prompt = _augment_prompt()
     assert "원문에 정해져 있으면 질문하지" in prompt
+
+
+# 2026-12-12: 새 기획서 SPEC-MOIM-01에서 질문 수가 전후 모두 5개로 고정이었고, 체크리스트 질문이 늘어난 만큼
+# 정답지 밖 정당 질문(닉네임 변경, 마감 시간 단위, '첫 번째' 기준)이 3→1개로 밀려났다.
+def test_augment_prompt_says_no_question_count_limit():
+    prompt = _augment_prompt()
+    assert "질문 개수에 상한은 없음" in prompt
+
+
+def test_augment_prompt_keeps_non_checklist_questions():
+    prompt = _augment_prompt()
+    assert "체크리스트 질문 때문에 다른 질문을 빼지 말 것" in prompt
